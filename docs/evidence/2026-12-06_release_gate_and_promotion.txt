@@ -1,0 +1,77 @@
+# Release gate + promotion 2026-12-06T14:58:48Z (registry: DagsHub MLflow, images: ghcr.io/l248012/churn-api)
+v1 digest sha256:871f8db100599bc56ff327b48880fbac4aa2ecf22cc5764dadd850c1eff57247 (build run 47662864996, manual dispatch)
+v2 digest sha256:437cd2e1c2d124a966ac384e1a5f69f4a297f7710ff7d3534f15783e390f0ba4 (build run 47663299624, dispatched by KFP run 36d22164)
+## 1. deploy unapproved candidate v1 with its own digest
+refusing: v1 status is 'candidate', not approved
+exit=1
+## 2. approve v1 (human decision, reason recorded)
+churn-classifier v1: approve ok
+## 3. deploy approved v1 with v2's digest (mismatch)
+refusing: digest does not match the image recorded for this version
+exit=1
+## 4. deploy approved v1 with a forged digest
+refusing: digest does not match the image recorded for this version
+exit=1
+## 5. approve without --reason
+--reason is required for an approval (audit trail)
+exit=1
+## 6. deploy approved v1 with its recorded digest
+Waiting for deployment "churn-api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "churn-api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "churn-api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "churn-api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "churn-api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "churn-api" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "churn-api" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "churn-api" rollout to finish: 1 old replicas are pending termination...
+deployment "churn-api" successfully rolled out
+NAME                         READY   STATUS        RESTARTS   AGE     IP            NODE    NOMINATED NODE   READINESS GATES
+churn-api-58f6694b8d-4trds   1/1     Running       0          13s     10.244.0.91   churn   <none>           <none>
+churn-api-58f6694b8d-ggqr2   1/1     Running       0          6s      10.244.0.92   churn   <none>           <none>
+churn-api-64cf9448d7-fcjmd   1/1     Terminating   0          6h16m   10.244.0.60   churn   <none>           <none>
+churn-classifier v1: deployed ok
+deployed churn-classifier v1 (ghcr.io/l248012/churn-api@sha256:871f8db100599bc56ff327b48880fbac4aa2ecf22cc5764dadd850c1eff57247)
+exit=0
+v  1 status=deployed  digest=sha256:871f8db10059 run=ac9250b6 CHAMPION
+v  2 status=candidate digest=sha256:437cd2e1c2d1 run=50641de0 
+image=churn-api:v1-871f8db10059 IMAGE_REF=ghcr.io/l248012/churn-api@sha256:871f8db100599bc56ff327b48880fbac4aa2ecf22cc5764dadd850c1eff57247
+## 7. approve v2 and deploy it while an in-cluster client polls /model-info every 0.5 s
+churn-classifier v2: approve ok
+probe: ok=90 failed=0 versions_seen=     90 1 
+deployed churn-classifier v2 (ghcr.io/l248012/churn-api@sha256:437cd2e1c2d124a966ac384e1a5f69f4a297f7710ff7d3534f15783e390f0ba4)
+v  1 status=approved  digest=sha256:871f8db10059 run=ac9250b6 previous
+v  2 status=deployed  digest=sha256:437cd2e1c2d1 run=50641de0 CHAMPION
+## 8. ROLLBACK to previous_champion v1 (same command, previous version + its recorded digest), under polling
+probe: ok=90 failed=0 versions_seen=     90 2 
+deployed churn-classifier v1 (ghcr.io/l248012/churn-api@sha256:871f8db100599bc56ff327b48880fbac4aa2ecf22cc5764dadd850c1eff57247)
+v  1 status=deployed  digest=sha256:871f8db10059 run=ac9250b6 CHAMPION
+v  2 status=approved  digest=sha256:437cd2e1c2d1 run=50641de0 previous
+10        deploy ghcr.io/l248012/churn-api@sha256:437cd2e1c2d124a966ac384e1a5f69f4a297f7710ff7d3534f15783e390f0ba4
+11        deploy ghcr.io/l248012/churn-api@sha256:437cd2e1c2d124a966ac384e1a5f69f4a297f7710ff7d3534f15783e390f0ba4
+12        deploy ghcr.io/l248012/churn-api@sha256:871f8db100599bc56ff327b48880fbac4aa2ecf22cc5764dadd850c1eff57247
+
+## 9. repeat with images cached and a 120 s probe: v1 -> v2 (promotion)
+deployed churn-classifier v2 (ghcr.io/l248012/churn-api@sha256:437cd2e1c2d124a966ac384e1a5f69f4a297f7710ff7d3534f15783e390f0ba4)
+probe: ok=239 failed=1 versions_seen=     87 1     152 2 
+## 10. v2 -> v1 (rollback)
+deployed churn-classifier v1 (ghcr.io/l248012/churn-api@sha256:871f8db100599bc56ff327b48880fbac4aa2ecf22cc5764dadd850c1eff57247)
+probe: ok=238 failed=2 versions_seen=    153 1      85 2 
+v  1 status=deployed  digest=sha256:871f8db10059 run=ac9250b6 CHAMPION
+v  2 status=approved  digest=sha256:437cd2e1c2d1 run=50641de0 previous
+## 11. after fix (preStop 5 s drain + single apply per deploy): v1 -> v2 (promotion)
+deployed churn-classifier v2 (ghcr.io/l248012/churn-api@sha256:437cd2e1c2d124a966ac384e1a5f69f4a297f7710ff7d3534f15783e390f0ba4)
+probe: ok=238 failed=2 versions_seen=     87 1     151 2 
+## 12. v2 -> v1 (rollback)
+deployed churn-classifier v1 (ghcr.io/l248012/churn-api@sha256:871f8db100599bc56ff327b48880fbac4aa2ecf22cc5764dadd850c1eff57247)
+probe: ok=240 failed=0 versions_seen=    150 1      90 2 
+deployment generations used by 2 deploys: 4
+v  1 status=deployed  digest=sha256:871f8db10059 run=ac9250b6 CHAMPION
+v  2 status=approved  digest=sha256:437cd2e1c2d1 run=50641de0 previous
+   note: step 11 terminated pods created before the fix (no preStop) -> 2 failures; step 12 terminated fixed pods -> 0
+## 13. v1 -> v2 again, both pod sets with preStop
+deployed churn-classifier v2 (ghcr.io/l248012/churn-api@sha256:437cd2e1c2d124a966ac384e1a5f69f4a297f7710ff7d3534f15783e390f0ba4)
+probe: ok=240 failed=0 versions_seen=     87 1     153 2 
+21        deploy ghcr.io/l248012/churn-api@sha256:437cd2e1c2d124a966ac384e1a5f69f4a297f7710ff7d3534f15783e390f0ba4
+
+v  1 status=approved  digest=sha256:871f8db10059 run=ac9250b6 previous
+v  2 status=deployed  digest=sha256:437cd2e1c2d1 run=50641de0 CHAMPION
