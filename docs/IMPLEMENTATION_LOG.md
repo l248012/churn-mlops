@@ -100,3 +100,19 @@ unless explicitly labelled.
   (7,043 rows, churn 0.2654), submit ✓ → KFP run `bd0eb827-f0c8-4e59-9004-7c9599859e81`; that run failed at
   register-model; `wait_for_kfp` raised `RuntimeError: KFP run bd0eb827-… finished with state FAILED`;
   `record_outcome` = upstream_failed; DAG run = failed. Failure propagation from KFP to Airflow verified.
+
+## 10. KFP retry root cause (resolved)
+- Minimal reproduction: always-failing component with `set_retry(2)` → run `a832fa2f-8ecb-4451-8785-6751272b8879`
+  made 1 attempt. The Argo v4.1.6 controller logged `policy=OnError onFailed=false`.
+- KFP SDK docs for `set_retry(policy=…)`: default `None` uses the deployment's Argo config, and "KFP's bundled
+  manifests set 'OnError'" — this retries pod/infrastructure errors only, not a container exiting non-zero.
+- With `policy="OnFailure"`: run `bedd12ff-d022-493f-8262-bd9b65e85697` made 3 attempts (1 + 2 retries) with
+  exponential backoff. Pipeline updated accordingly.
+
+## 11. CI
+- First PR run `47628112921` **failed the dependency gate** (pip-audit: 33 advisories in dev tooling — filelock
+  4.2.12, semver 3.1.2, diskcache 5.6.3); the image job was skipped. Fixed by upgrading only filelock→4.3.2 and
+  semver→3.2.0 (security fixes newer than the 2-week age rule; runtime locks unchanged). diskcache (via DVC, no
+  fixed release, needs write access to the local cache dir) is ignored for `dev.txt` only.
+- Second run `47628436735` failed tests: `ModuleNotFoundError: serving` because CI runs `pytest` (not
+  `python -m pytest`); fixed with `pythonpath = src .`.

@@ -122,7 +122,9 @@ def _configure(task, memory="1Gi", retries=0):
     task.set_memory_request("512Mi").set_memory_limit(memory).set_cpu_request("250m").set_cpu_limit("2")
     task.set_caching_options(False)  # every run must re-read data and re-train
     if retries:
-        task.set_retry(retries, backoff_duration="30s")  # transient network/registry errors only
+        # policy="OnFailure": KFP's bundled Argo config defaults to OnError, which never retries a
+        # container that exits non-zero (verified: run a832fa2f = 1 attempt, bedd12ff = 3 attempts).
+        task.set_retry(retries, backoff_duration="30s", policy="OnFailure")
     return task
 
 

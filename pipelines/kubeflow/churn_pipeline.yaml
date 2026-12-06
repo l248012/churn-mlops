@@ -46,6 +46,7 @@ components:
             backoffFactor: 2.0
             backoffMaxDuration: 3600s
             maxRetryCount: 2
+            policy: POLICY_ON_FAILURE
           taskInfo:
             name: register-model
     inputDefinitions:
@@ -77,6 +78,7 @@ components:
             backoffFactor: 2.0
             backoffMaxDuration: 3600s
             maxRetryCount: 2
+            policy: POLICY_ON_FAILURE
           taskInfo:
             name: request-image-build
     inputDefinitions:
@@ -464,6 +466,7 @@ root:
           backoffFactor: 2.0
           backoffMaxDuration: 3600s
           maxRetryCount: 1
+          policy: POLICY_ON_FAILURE
         taskInfo:
           name: evaluate-model
       prepare-features:
@@ -486,6 +489,7 @@ root:
           backoffFactor: 2.0
           backoffMaxDuration: 3600s
           maxRetryCount: 1
+          policy: POLICY_ON_FAILURE
         taskInfo:
           name: prepare-features
       train-model:
