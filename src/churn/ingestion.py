@@ -1,6 +1,8 @@
 """Data ingestion: download the pinned raw file, verify its checksum and
 convert the vendor schema into the project's snake_case schema."""
 import hashlib
+import os
+import shutil
 import urllib.request
 from pathlib import Path
 
@@ -40,6 +42,35 @@ def download(url: str, dest: str | Path, expected_sha256: str | None = None) -> 
         dest.unlink()
         raise ValueError(f"checksum mismatch: expected {expected_sha256}, got {actual}")
     return dest
+
+
+def _s3():
+    """S3 client. S3_ENDPOINT_URL points it at an S3-compatible store (e.g. DagsHub
+    storage); unset means real AWS S3. Credentials come from the standard AWS_* env vars."""
+    import boto3
+    return boto3.client("s3", endpoint_url=os.environ.get("S3_ENDPOINT_URL") or None)
+
+
+def fetch(uri: str, dest: str | Path) -> Path:
+    """Copy https://, s3://bucket/key or a local path to dest (shared by Airflow and KFP)."""
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if uri.startswith("https://"):
+        return download(uri, dest)
+    if uri.startswith("s3://"):
+        bucket, key = uri[5:].split("/", 1)
+        _s3().download_file(bucket, key, str(dest))
+        return dest
+    shutil.copy(uri.removeprefix("file://"), dest)
+    return dest
+
+
+def upload(path: str | Path, uri: str) -> str:
+    if not uri.startswith("s3://"):
+        raise ValueError("upload target must be s3://bucket/key")
+    bucket, key = uri[5:].split("/", 1)
+    _s3().upload_file(str(path), bucket, key)
+    return uri
 
 
 def standardize(raw: pd.DataFrame, snapshot_timestamp: str) -> pd.DataFrame:

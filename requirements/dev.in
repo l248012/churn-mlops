@@ -1,7 +1,7 @@
 # Local development and CI: everything above plus tooling.
 -r ml.in
 dvc[s3]
-kfp
+kfp-kubernetes>=2.18.1,<2.18.2
 pytest
 flake8
 pip-audit

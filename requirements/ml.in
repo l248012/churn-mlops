@@ -4,4 +4,6 @@ pyarrow
 mlflow>=3.17
 feast>=0.68
 boto3
+# KFP executor runtime: components run with install_kfp_package=False (no pip at pod start)
+kfp>=2.18.1,<2.18.2
 matplotlib
