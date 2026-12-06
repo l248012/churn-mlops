@@ -86,6 +86,10 @@ def main() -> None:
         out["customer_id"] = [f"SIM-{i:05d}" for i in range(len(out))]
         out["event_timestamp"] = pd.Timestamp(p["data"]["snapshot_timestamp"]) + pd.DateOffset(days=30)
         out["source"] = "simulated"
+        if a.flip_labels:  # simulated corrupted label feed (e.g. a broken CRM export)
+            flip = rng.random(len(out)) < a.flip_labels
+            out.loc[flip, "churn"] = 1 - out.loc[flip, "churn"]
+            out["source"] = "simulated-corrupted"
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         out.to_csv(a.out, index=False)
         print(f"wrote {len(out)} SIMULATED labelled rows to {a.out} (churn rate {out['churn'].mean():.3f})")

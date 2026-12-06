@@ -75,3 +75,17 @@ probe: ok=240 failed=0 versions_seen=     87 1     153 2
 
 v  1 status=approved  digest=sha256:871f8db10059 run=ac9250b6 previous
 v  2 status=deployed  digest=sha256:437cd2e1c2d1 run=50641de0 CHAMPION
+## 14. review of retraining candidates 2026-12-06T15:40:06Z
+churn-classifier v4: reject ok
+churn-classifier v3: reject ok
+## 15. deploy rejected v3 with its own recorded digest
+refusing: v3 status is 'rejected', not approved
+exit=1
+## 16. try to approve rejected v3
+only candidates can be approved (v3 is 'rejected')
+exit=1
+v  1 status=approved  digest=sha256:871f8db10059 run=ac9250b6 previous
+v  2 status=deployed  digest=sha256:437cd2e1c2d1 run=50641de0 CHAMPION
+v  3 status=rejected  digest=sha256:9a681810330f run=16f3cd48 
+v  4 status=rejected  digest=sha256:bc2f221a83bc run=324f8959 
+champion still serving: 2
