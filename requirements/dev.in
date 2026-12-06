@@ -6,3 +6,6 @@ pytest
 flake8
 pip-audit
 bandit
+# security fixes (pip-audit CI gate, 2026-12-06)
+filelock>=4.3.0
+semver>=3.1.3
