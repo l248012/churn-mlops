@@ -237,7 +237,7 @@ deploymentSpec:
           \n               f\"comparison={result['comparison_reasons']}\")\n    print(summary)\n\
           \    return namedtuple(\"Eval\", [\"passed\", \"summary\"])(result[\"passed\"\
           ], summary)\n\n"
-        image: churn-ml:b378fee03ce9
+        image: churn-ml:6069b65193eb
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -287,7 +287,7 @@ deploymentSpec:
           \            \"extra_data\": \"simulated\" if extra_data_uri else \"none\"\
           ,\n               \"run_name\": f\"kfp-{kfp_run_id[:8]}\"}\n    return json.dumps(context)\n\
           \n"
-        image: churn-ml:b378fee03ce9
+        image: churn-ml:6069b65193eb
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -325,7 +325,7 @@ deploymentSpec:
           registration requested for a model that did not pass\")\n    print(f\"registered\
           \ churn-classifier version {version} as candidate\")\n    return version\n\
           \n"
-        image: churn-ml:b378fee03ce9
+        image: churn-ml:6069b65193eb
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -359,7 +359,7 @@ deploymentSpec:
           \"\"\n    from churn.cicd import request_image_build as dispatch\n\n   \
           \ result = dispatch(model_version)\n    print(result)\n    return result\n\
           \n"
-        image: churn-ml:b378fee03ce9
+        image: churn-ml:6069b65193eb
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -395,7 +395,7 @@ deploymentSpec:
           \ validation.path, model.path, json.loads(context))\n    model.metadata.update({\"\
           model_type\": result[\"model_type\"], **result[\"val_metrics\"]})\n    return\
           \ result[\"run_id\"]\n\n"
-        image: churn-ml:b378fee03ce9
+        image: churn-ml:6069b65193eb
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
