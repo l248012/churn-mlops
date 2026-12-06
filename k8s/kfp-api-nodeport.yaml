@@ -1,0 +1,14 @@
+# Makes the Kubeflow Pipelines API reachable at http://<minikube-ip>:30888 (e.g. http://192.168.58.2:30888)
+# so Airflow can submit runs with a plain kfp.Client(host=...). No token.
+# Who can reach it: only this machine and containers on minikube's Docker network ("churn"), which
+# Airflow joins in docker-compose.yml. It is not published to the LAN or the internet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ml-pipeline-nodeport
+  namespace: kubeflow
+spec:
+  type: NodePort
+  selector: {app: ml-pipeline, application-crd-id: kubeflow-pipelines}   # same pods as KFP's ml-pipeline Service
+  ports:
+    - {name: http, port: 8888, targetPort: 8888, nodePort: 30888}

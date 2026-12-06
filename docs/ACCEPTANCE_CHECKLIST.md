@@ -30,7 +30,7 @@ Last updated: 2026-12-06 (local stage complete; AWS and BentoML pending).
 | 5 | Airflow/KFP (12) | KFP standalone runtime on local k8s | verified | KFP 2.18.1 on minikube profile `churn` (k8s 1.36.1) |
 | 5 | | Actual component pods + artifact chaining | verified | KFP run `2b5eafa8-6cc8-42c8-82ac-100deb31600e` (A–C succeeded) |
 | 5 | | Conditional registration/build step | verified | KFP `36d22164-c4ce-4454-b241-3002a30f74bc`: register v2 → dispatch → build run `47663299624`; rejected path KFP `7b02569d…` skipped both |
-| 5 | | Airflow → KFP via least-privilege authenticated path | verified | `k8s/kfp-client-rbac.yaml`; proxy call from Airflow container |
+| 5 | | Airflow → KFP connection (simplified: NodePort, local network only) | verified | `k8s/kfp-api-nodeport.yaml`; DAG `simplified-kfp-access-1` → KFP `edf10f65…` SUCCEEDED (earlier authenticated proxy: `k8s/kfp-client-rbac.yaml`, removed) |
 | 5 | | Scheduled DAG, retries, logging | verified | Airflow task retries configured; KFP retries observed on run `43ea2063…` (3 attempts) |
 | 5 | | Single trigger runs full workflow | verified | DAG `e2e-dagshub-2` → KFP `36d22164…` (all 5 steps) → MLflow run `50641de0…` → v2 candidate → GHCR image `sha256:437cd2e1…` recorded on v2 |
 | 5 | | KFP failure propagates to Airflow | verified | DAG run `manual-failure-path-3` → KFP `bd0eb827-f0c8-4e59-9004-7c9599859e81` |

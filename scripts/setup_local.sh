@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prepare local secrets for the Compose stack and the KFP cluster. Idempotent.
 # - fills EMPTY generated values in .env (never overwrites what you typed, never prints values)
-# - writes ./secrets/{airflow_passwords.json,kfp-token,kfp-ca.crt}
+# - writes ./secrets/airflow_passwords.json
 # - creates/updates the Kubernetes Secret churn-pipeline-env used by KFP pods
 # Usage: scripts/setup_local.sh   (requires the `churn` minikube profile to be running)
 set -euo pipefail
@@ -35,12 +35,11 @@ if [ ! -f secrets/airflow_passwords.json ]; then
   .venv/bin/python -c "import json,secrets;json.dump({'admin':secrets.token_urlsafe(18)},open('secrets/airflow_passwords.json','w'))"
 fi
 
-# Least-privilege identity for Airflow -> KFP (see k8s/kfp-client-rbac.yaml); 30-day token.
-$K apply -f k8s/kfp-client-rbac.yaml >/dev/null
-$K -n kubeflow create token airflow-kfp-client --duration=720h > secrets/kfp-token
-cp "$($K config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority}')" secrets/kfp-ca.crt
+# Airflow -> KFP: expose the KFP API on the minikube node (port 30888) and record its address.
+$K apply -f k8s/kfp-api-nodeport.yaml >/dev/null
 NODE_IP=$(minikube -p "$PROFILE" ip)
-sed -i "s#^KFP_K8S_API=.*#KFP_K8S_API=https://${NODE_IP}:8443#" .env
+grep -q "^KFP_HOST=" .env || echo "KFP_HOST=" >> .env
+sed -i "s#^KFP_HOST=.*#KFP_HOST=http://${NODE_IP}:30888#" .env
 
 # Secret consumed by KFP component pods (optional keys: empty ones are omitted).
 grep -E '^(MLFLOW_TRACKING_URI|MLFLOW_TRACKING_USERNAME|MLFLOW_TRACKING_PASSWORD|S3_ACCESS_KEY_ID|S3_SECRET_ACCESS_KEY|S3_ENDPOINT_URL|GITHUB_REPOSITORY|GITHUB_DISPATCH_TOKEN)=.+' .env \

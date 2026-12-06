@@ -23,7 +23,7 @@ flowchart LR
       PROM[Prometheus] --> GRAF[Grafana<br/>dashboard + alerts]
     end
     subgraph MK["minikube profile 'churn' (k8s 1.36)"]
-      KAPI[[k8s API server<br/>service proxy + RBAC]]
+      NP[[NodePort 30888<br/>KFP API, minikube network only]]
       KFP[KFP 2.18 standalone<br/>Argo, MySQL, SeaweedFS]
       PODS[component pods<br/>churn-ml image]
       K8SAPI[churn-api Deployment<br/>2+ replicas + Service]
@@ -37,7 +37,7 @@ flowchart LR
   end
   GH -->|ingest + checksum| AF
   AF -->|validated snapshot / md5| PODS
-  AF -->|SA token, get/create on<br/>ml-pipeline proxy only| KAPI --> KFP --> PODS
+  AF -->|kfp.Client, no token| NP --> KFP --> PODS
   PODS -->|Feast offline/online| PODS
   PODS -->|params, metrics, plots,<br/>bundle, register candidate| MLF
   PODS -->|workflow_dispatch| GHA[GitHub Actions]
@@ -63,7 +63,7 @@ sequenceDiagram
   participant E as EC2 (prod)
   S->>A: weekly schedule, or drift / low feedback F1 (24 h cooldown)
   A->>A: ingest (pinned URL, sha256) → validate (schema, ranges, nulls, uniqueness)
-  A->>K: submit run (data_uri, md5) via k8s API proxy
+  A->>K: submit run (data_uri, md5) via kfp.Client at http://<minikube-ip>:30888
   K->>K: A prepare: Feast apply → point-in-time retrieval → materialize → online check → split
   K->>K: B train: grid on train, select on validation (one MLflow run per candidate)
   K->>K: C evaluate: held-out test, gates, champion on SAME test split, fairness, plots
@@ -100,8 +100,10 @@ sequenceDiagram
 - **Python 3.12 everywhere** (local, KFP pods, API, Airflow) so serialized models load identically.
 - **Seeded hash split on `customer_id`** (simulated copies `SIM-<id>` hash their source id): deterministic and stable when new rows are appended, so the
   champion and a candidate can be compared on the same held-out customers without leakage.
-- **Airflow → KFP access through the Kubernetes API proxy** with a ServiceAccount restricted to
-  `get`/`create` on the `ml-pipeline` service proxy: authenticated, auditable, nothing published on a host port.
+- **Airflow → KFP through a NodePort** (`k8s/kfp-api-nodeport.yaml`, `http://<minikube-ip>:30888`): a plain
+  `kfp.Client(host=KFP_HOST)`, no token. Chosen for simplicity over an authenticated Kubernetes-API proxy that was
+  used earlier. Only containers on minikube's Docker network (Airflow) can reach it; it is not reachable from the
+  LAN (or even from the WSL shell). Trade-off: any local container on that network could submit runs.
 - **Airflow task venv**: KFP SDK needs `kubernetes<31`, Airflow 3.4 pins 36; tasks use `@task.external_python`.
 - **Approval** is a registry status set by a human (`scripts/promote.py approve`), checked by the deploy workflow
   together with the image digest recorded at build time (GitHub environment reviewers are not available on this

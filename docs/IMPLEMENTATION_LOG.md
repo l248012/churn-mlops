@@ -227,3 +227,19 @@ unless explicitly labelled.
   untracked `aws/` directory was left untouched. Docs updated (configuration, architecture feature catalogue and
   dev/prod separation, monitoring, README, REPORT).
 - Tests: 63 passed.
+
+## 19. Simplified Airflow → Kubeflow connection (student decision, 2026-12-07)
+- Reason: entry-level project; the token-based Kubernetes-API proxy was hard to explain and the requirements do not
+  ask for authenticated KFP access.
+- Before: `kfp.Client(host=<k8s API>/…/services/ml-pipeline:http/proxy, existing_token=<ServiceAccount token>,
+  ssl_ca_cert=…)` + `k8s/kfp-client-rbac.yaml` + 30-day token and CA files.
+- After: `kfp.Client(host=KFP_HOST)` with `KFP_HOST=http://192.168.58.2:30888` from a NodePort Service
+  (`k8s/kfp-api-nodeport.yaml`). Removed: RBAC file and its cluster objects, `secrets/kfp-token`,
+  `secrets/kfp-ca.crt`, `KFP_K8S_API/KFP_TOKEN_FILE/KFP_CA_FILE`.
+- A plain `kubectl port-forward` was not used: Airflow runs in containers that cannot reach a port-forward on the
+  WSL loopback, and it would have to be kept running for scheduled runs.
+- Reachability: the Airflow container reaches it (it is on minikube's `churn` Docker network); the WSL shell does
+  not (HTTP 000) — Docker Desktop keeps that network private. Trade-off: no authentication on the KFP API.
+- Verified: `tests/test_orchestration.py` 8 passed; DAG `simplified-kfp-access-1` → KFP
+  `edf10f65-a75a-4b04-87f6-9f06b622b496` SUCCEEDED → MLflow `8cad7bc9…` → v6 candidate (rejected afterwards as a
+  verification-only duplicate of v2).
