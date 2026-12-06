@@ -21,6 +21,7 @@ from churn.predict import ModelBundle
 
 STATUSES = {"candidate", "approved", "rejected", "deployed"}
 BUNDLE_DIR = "bundle"
+SKOPS_TRUSTED_TYPES = ["sklearn.tree._tree.Tree"]
 
 
 def client() -> MlflowClient:
@@ -32,7 +33,10 @@ def log_bundle(bundle: ModelBundle, input_example=None) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         bundle.save(tmp)
         mlflow.log_artifacts(tmp, artifact_path=BUNDLE_DIR)
-    mlflow.sklearn.log_model(bundle.model, name="model", input_example=input_example)
+    # MLflow 3 serializes with skops (safer than pickle) and refuses non-allowlisted
+    # types; the RandomForest's internal Tree type is the only one our models need.
+    mlflow.sklearn.log_model(bundle.model, name="model", input_example=input_example,
+                             serialization_format="skops", skops_trusted_types=SKOPS_TRUSTED_TYPES)
 
 
 def register(run_id: str, model_name: str, tags: dict) -> str:

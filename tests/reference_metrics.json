@@ -1,0 +1,5 @@
+{
+  "_comment": "Recorded 2026-12-06 from the deterministic sample run (tests/fixtures, tiny grid, seed 42). A drop larger than tolerance fails CI.",
+  "tolerance": 0.03,
+  "sample_test_metrics": {"roc_auc": 0.879, "f1": 0.6774}
+}
