@@ -59,3 +59,14 @@ def test_wait_run_tolerates_transient_errors(monkeypatch):
 def test_dispatch_rejects_non_numeric_version():
     with pytest.raises(ValueError):
         request_image_build("latest", repo="o/r", token="x")
+
+
+def test_provenance_records_extra_batch(tmp_path, monkeypatch):
+    from churn import steps
+    extra = tmp_path / "extra.csv"
+    extra.write_text("customer_id,churn\nSIM-1,1\n")
+    monkeypatch.setenv("CHURN_EXTRA_DATA", str(extra))
+    monkeypatch.setenv("CHURN_EXTRA_DATA_URI", "s3://bucket/feedback/x.csv")
+    p = steps.provenance()
+    assert p["extra_data_md5"] == steps.md5_of(extra)
+    assert p["extra_data_uri"] == "s3://bucket/feedback/x.csv"
