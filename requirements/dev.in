@@ -1,0 +1,8 @@
+# Local development and CI: everything above plus tooling.
+-r ml.in
+dvc[s3]
+kfp
+pytest
+flake8
+pip-audit
+bandit

@@ -1,0 +1,15 @@
+# Feast configuration (local development profile).
+# - registry: SQLite-file registry of feature definitions
+# - offline store: Parquet files read with pandas/dask (historical/point-in-time retrieval)
+# - online store: SQLite file holding the latest feature values per customer
+# Production choice would be S3/Athena-or-Redshift offline + DynamoDB online on AWS; not needed
+# for this static, single-machine dataset (see docs/ARCHITECTURE.md).
+project: churn
+provider: local
+registry: data/registry.db
+online_store:
+  type: sqlite
+  path: data/online_store.db
+offline_store:
+  type: file
+entity_key_serialization_version: 3

@@ -1,0 +1,7 @@
+# KFP component image: training/evaluation/registry/feature-store code.
+-r serve.in
+pyarrow
+mlflow>=3.17
+feast>=0.68
+boto3
+matplotlib

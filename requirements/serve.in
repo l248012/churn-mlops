@@ -1,0 +1,8 @@
+# Runtime of the inference API image: only what is needed to load the model and serve.
+scikit-learn
+pandas
+numpy
+pyyaml
+flask
+gunicorn
+prometheus-client

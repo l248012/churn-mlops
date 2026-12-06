@@ -1,0 +1,61 @@
+# Single source of truth for ML settings. Read by src/churn/config.py.
+# Changing a value here changes the Git SHA logged with every MLflow run.
+
+data:
+  # Pinned to an exact commit of IBM's Apache-2.0 repository so the bytes never change.
+  source_url: https://raw.githubusercontent.com/IBM/telco-customer-churn-on-icp4d/d5371f5d83a446ad5673cbcca3b814b926491f8a/data/Telco-Customer-Churn.csv
+  sha256: 16320c9c1ec72448db59aa0a26a0b95401046bef5d02fd3aeb906448e3055e91
+  raw_path: data/raw/telco_churn.csv
+  expected_rows_min: 7000
+  # Constructed (NOT real) event time: the dataset is a static snapshot without timestamps.
+  snapshot_timestamp: "2026-12-01T00:00:00Z"
+
+features:
+  entity: customer_id
+  target: churn
+  # Demographic columns kept out of the model to reduce fairness risk; used only for subgroup reporting.
+  sensitive: [gender, senior_citizen, partner, dependents]
+  numeric: [tenure, monthly_charges, total_charges, avg_monthly_spend, num_services]
+  categorical: [contract, internet_service, payment_method, paperless_billing,
+                phone_service, multiple_lines, online_security, online_backup,
+                device_protection, tech_support, streaming_tv, streaming_movies]
+
+split:
+  # Deterministic seeded hash of customer_id -> split; a customer always lands in the same split,
+  # even when new (simulated) rows are added later, so model comparisons never leak training rows.
+  seed: 42
+  train: 0.70
+  validation: 0.15   # remainder (0.15) is the held-out test set
+
+training:
+  n_jobs: 2          # bounded parallelism to fit the 7.6 GiB machine
+  # Small grid; every combination is one MLflow run. Selection uses validation ROC-AUC.
+  search_space:
+    logistic_regression:
+      C: [0.1, 1.0, 10.0]
+    random_forest:
+      n_estimators: [200]
+      max_depth: [6, 10]
+      min_samples_leaf: [1, 5]
+
+evaluation:
+  # Absolute quality gates, fixed BEFORE the first held-out test evaluation (see docs/IMPLEMENTATION_LOG.md).
+  gates:
+    roc_auc_min: 0.75
+    f1_min: 0.50
+  # Non-regression vs the deployed (champion) model, both scored on the SAME test split.
+  non_regression:
+    roc_auc_max_drop: 0.01
+    f1_max_drop: 0.02
+  threshold: 0.5
+
+registry:
+  model_name: churn-classifier
+  champion_alias: champion
+
+monitoring:
+  drift_psi_threshold: 0.2       # PSI > 0.2 is the common "significant shift" rule of thumb
+  drift_min_samples: 200          # do not judge drift on fewer recent requests
+  feedback_min_labels: 100
+  feedback_f1_min: 0.45
+  retrain_cooldown_hours: 24      # prevents condition-triggered retraining loops

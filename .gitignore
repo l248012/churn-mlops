@@ -1,0 +1,41 @@
+# --- secrets: never commit ---
+.env
+*.env
+!.env.example
+.dvc/config.local
+**/credentials*
+*.pem
+*.key
+kubeconfig*
+
+# --- python / tooling ---
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# --- data and generated artifacts (versioned by DVC or regenerated) ---
+/data/raw/*.csv
+/data/processed/
+/data/feedback/
+/artifacts/
+/mlruns/
+/mlartifacts/
+feature_store/feature_repo/data/
+*.db
+*.parquet
+
+# --- orchestration runtime ---
+pipelines/airflow/logs/
+pipelines/kubeflow/*.yaml.tmp
+bentoml_home/
+
+# --- OS / editor ---
+.DS_Store
+.vscode/
+*.Zone.Identifier
