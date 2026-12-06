@@ -37,8 +37,9 @@ def main() -> None:
         prev = registry.get_alias_version(name, "previous_champion")
         for mv in sorted(c.search_model_versions(f"name = '{name}'"), key=lambda m: int(m.version)):
             marks = [m for m, v in (("CHAMPION", champ), ("previous", prev)) if v and v.version == mv.version]
+            run = (mv.run_id or mv.tags.get("run_id", "-"))[:8]
             print(f"v{mv.version:>3} status={mv.tags.get('status', '?'):9} "
-                  f"digest={mv.tags.get('image_digest', '-')[:19]} run={mv.run_id[:8]} {' '.join(marks)}")
+                  f"digest={mv.tags.get('image_digest', '-')[:19]} run={run} {' '.join(marks)}")
         return
     if not a.version:
         sys.exit("--version is required")
