@@ -235,7 +235,7 @@ deploymentSpec:
           \n               f\"comparison={result['comparison_reasons']}\")\n    print(summary)\n\
           \    return namedtuple(\"Eval\", [\"passed\", \"summary\"])(result[\"passed\"\
           ], summary)\n\n"
-        image: churn-ml:cf603fd2f812
+        image: churn-ml:b378fee03ce9
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -285,7 +285,7 @@ deploymentSpec:
           \            \"extra_data\": \"simulated\" if extra_data_uri else \"none\"\
           ,\n               \"run_name\": f\"kfp-{kfp_run_id[:8]}\"}\n    return json.dumps(context)\n\
           \n"
-        image: churn-ml:cf603fd2f812
+        image: churn-ml:b378fee03ce9
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -323,7 +323,7 @@ deploymentSpec:
           registration requested for a model that did not pass\")\n    print(f\"registered\
           \ churn-classifier version {version} as candidate\")\n    return version\n\
           \n"
-        image: churn-ml:cf603fd2f812
+        image: churn-ml:b378fee03ce9
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -357,7 +357,7 @@ deploymentSpec:
           \"\"\n    from churn.cicd import request_image_build as dispatch\n\n   \
           \ result = dispatch(model_version)\n    print(result)\n    return result\n\
           \n"
-        image: churn-ml:cf603fd2f812
+        image: churn-ml:b378fee03ce9
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -393,7 +393,7 @@ deploymentSpec:
           \ validation.path, model.path, json.loads(context))\n    model.metadata.update({\"\
           model_type\": result[\"model_type\"], **result[\"val_metrics\"]})\n    return\
           \ result[\"run_id\"]\n\n"
-        image: churn-ml:cf603fd2f812
+        image: churn-ml:b378fee03ce9
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -543,10 +543,10 @@ platforms:
               secretKey: MLFLOW_TRACKING_USERNAME
             - envVar: MLFLOW_TRACKING_PASSWORD
               secretKey: MLFLOW_TRACKING_PASSWORD
-            - envVar: AWS_ACCESS_KEY_ID
-              secretKey: AWS_ACCESS_KEY_ID
-            - envVar: AWS_SECRET_ACCESS_KEY
-              secretKey: AWS_SECRET_ACCESS_KEY
+            - envVar: S3_ACCESS_KEY_ID
+              secretKey: S3_ACCESS_KEY_ID
+            - envVar: S3_SECRET_ACCESS_KEY
+              secretKey: S3_SECRET_ACCESS_KEY
             - envVar: S3_ENDPOINT_URL
               secretKey: S3_ENDPOINT_URL
             - envVar: GITHUB_REPOSITORY
@@ -567,10 +567,10 @@ platforms:
               secretKey: MLFLOW_TRACKING_USERNAME
             - envVar: MLFLOW_TRACKING_PASSWORD
               secretKey: MLFLOW_TRACKING_PASSWORD
-            - envVar: AWS_ACCESS_KEY_ID
-              secretKey: AWS_ACCESS_KEY_ID
-            - envVar: AWS_SECRET_ACCESS_KEY
-              secretKey: AWS_SECRET_ACCESS_KEY
+            - envVar: S3_ACCESS_KEY_ID
+              secretKey: S3_ACCESS_KEY_ID
+            - envVar: S3_SECRET_ACCESS_KEY
+              secretKey: S3_SECRET_ACCESS_KEY
             - envVar: S3_ENDPOINT_URL
               secretKey: S3_ENDPOINT_URL
             - envVar: GITHUB_REPOSITORY
@@ -591,10 +591,10 @@ platforms:
               secretKey: MLFLOW_TRACKING_USERNAME
             - envVar: MLFLOW_TRACKING_PASSWORD
               secretKey: MLFLOW_TRACKING_PASSWORD
-            - envVar: AWS_ACCESS_KEY_ID
-              secretKey: AWS_ACCESS_KEY_ID
-            - envVar: AWS_SECRET_ACCESS_KEY
-              secretKey: AWS_SECRET_ACCESS_KEY
+            - envVar: S3_ACCESS_KEY_ID
+              secretKey: S3_ACCESS_KEY_ID
+            - envVar: S3_SECRET_ACCESS_KEY
+              secretKey: S3_SECRET_ACCESS_KEY
             - envVar: S3_ENDPOINT_URL
               secretKey: S3_ENDPOINT_URL
             - envVar: GITHUB_REPOSITORY
@@ -615,10 +615,10 @@ platforms:
               secretKey: MLFLOW_TRACKING_USERNAME
             - envVar: MLFLOW_TRACKING_PASSWORD
               secretKey: MLFLOW_TRACKING_PASSWORD
-            - envVar: AWS_ACCESS_KEY_ID
-              secretKey: AWS_ACCESS_KEY_ID
-            - envVar: AWS_SECRET_ACCESS_KEY
-              secretKey: AWS_SECRET_ACCESS_KEY
+            - envVar: S3_ACCESS_KEY_ID
+              secretKey: S3_ACCESS_KEY_ID
+            - envVar: S3_SECRET_ACCESS_KEY
+              secretKey: S3_SECRET_ACCESS_KEY
             - envVar: S3_ENDPOINT_URL
               secretKey: S3_ENDPOINT_URL
             - envVar: GITHUB_REPOSITORY
@@ -639,10 +639,10 @@ platforms:
               secretKey: MLFLOW_TRACKING_USERNAME
             - envVar: MLFLOW_TRACKING_PASSWORD
               secretKey: MLFLOW_TRACKING_PASSWORD
-            - envVar: AWS_ACCESS_KEY_ID
-              secretKey: AWS_ACCESS_KEY_ID
-            - envVar: AWS_SECRET_ACCESS_KEY
-              secretKey: AWS_SECRET_ACCESS_KEY
+            - envVar: S3_ACCESS_KEY_ID
+              secretKey: S3_ACCESS_KEY_ID
+            - envVar: S3_SECRET_ACCESS_KEY
+              secretKey: S3_SECRET_ACCESS_KEY
             - envVar: S3_ENDPOINT_URL
               secretKey: S3_ENDPOINT_URL
             - envVar: GITHUB_REPOSITORY
