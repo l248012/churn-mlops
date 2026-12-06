@@ -18,8 +18,10 @@
 - Baseline = training-split decile bins (numeric) and category frequencies, stored in the model bundle.
 - Current = the last 1,000 engineered request rows in the API process.
 - PSI per feature; drift when any PSI > **0.2** and at least **200** recent samples (avoids noisy verdicts).
-- Verified on simulated traffic (dev-local model, 2026-12-06): baseline traffic max PSI 0.025 → no drift;
-  drifted traffic max PSI 0.549 → drift on monthly_charges, tenure, contract, avg_monthly_spend.
+- Verified on simulated traffic with the approved model v2 (2026-12-06): baseline max PSI 0.066 → no drift;
+  drifted traffic max PSI 0.553 → drift on monthly_charges, tenure, contract, avg_monthly_spend; drift and
+  error-rate alerts fired in Prometheus and Grafana (`docs/evidence/2026-12-06_*_v2.json`).
+- PSI is recomputed when Prometheus scrapes `/metrics`, not inside `/predict` (p95 /predict 50 ms; it was 675 ms).
 
 ## Feedback
 `POST /feedback {"prediction_id", "churn"}` attaches a ground-truth label to an earlier prediction. The API keeps
@@ -54,6 +56,8 @@ events, check whether feedback F1 also drops; if it does, retraining is justifie
 1. KFP registers the candidate (`status=candidate`) and dispatches `build-model-image` (build, smoke test,
    Trivy, push to ECR, digest recorded on the model version).
 2. Human: `python scripts/promote.py approve --version N --reason "..."`.
-3. Human dispatches `deploy` with `model_version` and `image_digest`; the workflow refuses unless the version is
+3. Human runs `scripts/deploy_release.sh N <digest>`; it refuses unless the version is
    `approved`/`deployed` and the digest matches; on success: alias `champion` → N, old champion → `previous_champion`.
-4. **Rollback**: dispatch `deploy` with the previous version and its recorded digest (`promote.py show` lists them).
+4. **Rollback**: run the deploy again with the previous version and its recorded digest (`promote.py show`).
+Steps 1–4 currently run as `scripts/deploy_release.sh` against the local Kubernetes cluster; the AWS deploy
+workflow is not built yet.

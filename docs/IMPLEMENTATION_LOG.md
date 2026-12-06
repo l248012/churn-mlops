@@ -204,3 +204,26 @@ unless explicitly labelled.
 - **Rejections**: automatic — corrupted-label batch (60 % flipped, SIMULATED) → KFP `7b02569d…`: ROC-AUC 0.748
   < 0.75 → `rejected`, not registered, no build. Human — v4 (no benefit over champion), v3 (trained partly on
   simulated rows). Champion v2 kept serving throughout.
+
+## 18. Finalising the local stage (2026-12-06)
+- PR #2 reviewed (16 files; no secret patterns; no generated/large files) and merged as `b998baa`.
+- **ROC-AUC 0.847 vs 0.812**: re-scoring registry v2 (`docs/evidence/2026-12-06_auc_difference_and_leakage.txt`):
+  IBM test split 1,101 rows → 0.8473; retraining test split (IBM + 437 simulated drifted rows) → 0.8124;
+  simulated rows alone → 0.7765. Different test population, same rows for both models → comparison was fair.
+- **Leakage found and fixed**: simulated rows are perturbed copies of real customers but got new IDs
+  (`SIM-00000`), so 317 copies of test customers were in the retraining train split and 283 copies of train
+  customers in test. Fix (`b2a2cc1`): IDs are `SIM-<source id>` and `assign_split` hashes the source id; test
+  `test_simulated_copy_lands_in_source_customers_split`; DVC batch v3 regenerated. After the fix all 3,000 copies
+  are in their source's split. Re-run `retrain-fixed-split` → KFP `b7b2652b-0f1d-48b9-a716-a17c4c1ced4e`,
+  v5: 0.8344 vs champion 0.8100 on identical leakage-free rows; batch md5 `df0e502f…` logged; v5 rejected
+  (simulated training rows). IBM-only runs (v1, v2, v4) were never affected. Other checks: unique customer IDs;
+  6 identical feature rows across IBM train/test are different customers with identical plans.
+- **Latency after the fix** (`docs/evidence/2026-12-06_latency_after_fix.txt`): 300 single-record and 100
+  50-record requests, p50 39–40 ms, p95 50 ms (one 2.0 s outlier); Prometheus p95 49.5 ms; latency alert inactive.
+- **Fresh scheduled runs**: `churn_monitoring` scheduler-created runs at 15:52 and 16:07 succeeded. The next
+  scheduler-created `churn_training` run is 2026-12-13T00:00Z (weekly), so no fresh weekly run was possible
+  today; the verified scheduled run remains `scheduled__2026-12-06T00:00:00+00:00` (§17).
+- Cleanup: no unused functions or environment variables found; removed the empty `.worktrees/`; an empty
+  untracked `aws/` directory was left untouched. Docs updated (configuration, architecture feature catalogue and
+  dev/prod separation, monitoring, README, REPORT).
+- Tests: 63 passed.

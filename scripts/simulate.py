@@ -4,7 +4,7 @@ and labelled as such; it is derived from the IBM snapshot, never presented as re
   traffic : send /predict requests built from dataset rows (optionally drifted) and, for a share
             of them, /feedback with the row's known label (simulated delayed ground truth)
   errors  : send malformed /predict requests (drives the error-rate alert)
-  batch   : write a labelled "new customers" batch (project schema) for retraining, IDs SIM-xxxxx
+  batch   : write a labelled batch (project schema) for retraining; IDs are SIM-<source customer id>
 
   python scripts/simulate.py traffic --url http://127.0.0.1:5001 --n 300 --drift --feedback 0.5
   python scripts/simulate.py errors  --url http://127.0.0.1:5001 --n 60
@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from churn.config import load_params  # noqa: E402
 from churn.ingestion import load_raw, standardize  # noqa: E402
+from churn.features import SIMULATED_PREFIX  # noqa: E402
 from churn.validation import REQUEST_FIELDS  # noqa: E402
 
 
@@ -83,7 +84,8 @@ def main() -> None:
     if a.mode == "batch":
         p = load_params()
         out = df.copy()
-        out["customer_id"] = [f"SIM-{i:05d}" for i in range(len(out))]
+        # keep the link to the source customer: assign_split() puts the copy in the source's split
+        out["customer_id"] = SIMULATED_PREFIX + out["customer_id"].astype(str)
         out["event_timestamp"] = pd.Timestamp(p["data"]["snapshot_timestamp"]) + pd.DateOffset(days=30)
         out["source"] = "simulated"
         if a.flip_labels:  # simulated corrupted label feed (e.g. a broken CRM export)

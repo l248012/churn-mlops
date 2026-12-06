@@ -46,3 +46,12 @@ def test_split_is_approximately_stratified(sample_df, params):
     split = assign_split(sample_df["customer_id"], s["seed"], s["train"], s["validation"])
     rates = sample_df.groupby(split)["churn"].mean()
     assert (rates - sample_df["churn"].mean()).abs().max() < 0.08  # small sample tolerance
+
+
+def test_simulated_copy_lands_in_source_customers_split():
+    """Leakage guard: a simulated row derived from customer X must never be in a different split than X."""
+    from churn.features import SIMULATED_PREFIX, assign_split
+    ids = pd.Series([f"{i:04d}-ABCDE" for i in range(500)])
+    real = assign_split(ids, 42, 0.7, 0.15)
+    sim = assign_split(SIMULATED_PREFIX + ids, 42, 0.7, 0.15)
+    assert (real.values == sim.values).all()

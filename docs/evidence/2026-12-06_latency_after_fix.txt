@@ -1,0 +1,5 @@
+# /predict latency after moving PSI to /metrics, 2026-12-06T16:03:40Z, Compose API (approved v2), drift window full (>=1000 rows)
+records/request=  1 requests=300 p50=39.0 ms p95=50.4 ms max=2023.5 ms
+records/request= 50 requests=100 p50=39.8 ms p95=50.4 ms max=51.6 ms
+prometheus p95 /predict (5m): 49.5 ms (bucketed estimate); p95 /metrics: 52.5 ms
+ChurnApiHighLatency state: inactive

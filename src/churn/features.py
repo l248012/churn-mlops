@@ -36,6 +36,9 @@ def build_preprocessor(numeric: list[str], categorical: list[str]) -> ColumnTran
     ])
 
 
+SIMULATED_PREFIX = "SIM-"
+
+
 def assign_split(customer_ids: pd.Series, seed: int, train: float, validation: float) -> pd.Series:
     """Deterministic split from a seeded hash of the entity key.
 
@@ -45,6 +48,9 @@ def assign_split(customer_ids: pd.Series, seed: int, train: float, validation: f
     expectation (stratification is verified in tests).
     """
     def bucket(cid: str) -> float:
+        # Simulated rows are perturbed copies of a real customer ("SIM-<id>"): hash the ORIGINAL id so the
+        # copy lands in the same split as its source (otherwise near-duplicates leak across train/test).
+        cid = cid.removeprefix(SIMULATED_PREFIX)
         digest = hashlib.sha256(f"{seed}:{cid}".encode()).hexdigest()
         return int(digest[:8], 16) / 0xFFFFFFFF
 
