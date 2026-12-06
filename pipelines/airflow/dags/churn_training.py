@@ -45,19 +45,18 @@ def churn_training():
 
         import pandas as pd
 
-        from churn import steps
         from churn.config import load_params
-        from churn.ingestion import fetch, upload
+        from churn.ingestion import fetch, load_dataset, md5_of, upload
         from churn.validation import validate_batch
         p = load_params()
         if extra_data_uri:
             extra = fetch(extra_data_uri, os.path.dirname(ingested["path"]) + "/extra.csv")
             os.environ["CHURN_EXTRA_DATA"] = str(extra)
-        df = steps.load_dataset(ingested["path"], p)
+        df = load_dataset(ingested["path"], p)
         report = validate_batch(df, p["data"]["expected_rows_min"])
         if extra_data_uri:
             report["simulated_rows"] = int(len(pd.read_csv(os.environ["CHURN_EXTRA_DATA"])))
-        md5 = steps.md5_of(ingested["path"])
+        md5 = md5_of(ingested["path"])
         data_uri = ingested["source"]
         staging = os.environ.get("STAGING_S3_PREFIX")  # e.g. s3://<bucket>/churn/validated
         if staging:  # hand KFP the validated snapshot through object storage

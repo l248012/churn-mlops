@@ -1,0 +1,48 @@
+# Acceptance checklist (mapped to the rubric)
+
+Status legend: **verified** = executed with evidence recorded; **implemented** = code/config exists, not yet
+demonstrated end-to-end; **blocked** = waiting on an external dependency; **pending** = not started.
+Evidence paths are relative to the repo; run ids are real identifiers from executions.
+Last updated: 2026-12-06.
+
+| # | Rubric area (marks) | Item | Status | Evidence |
+|---|---|---|---|---|
+| 1 | Modular ML (6) | Ingestion with pinned source + checksum | verified | `src/churn/ingestion.py`; git blob SHA and sha256 match (IMPLEMENTATION_LOG §2) |
+| 1 | | Schema/data-quality validation (batch + request) | verified | `src/churn/validation.py`; `tests/test_data.py` |
+| 1 | | Features/preprocessing (fit on train only) | verified | `src/churn/features.py`; `tests/test_features.py` |
+| 1 | | Train + small grid tune on validation; test held out | verified | `src/churn/train.py`, `steps.py`; local run: RF val AUC 0.8297, test AUC 0.8473 / F1 0.627 |
+| 1 | | Serialization/loading, shared prediction | verified | `src/churn/predict.py`; `tests/test_model.py` |
+| 1 | | Monitoring code (PSI drift, feedback metrics) | verified | `src/churn/monitoring.py`; `tests/test_model.py::test_drift_detection` |
+| 2 | Git/DVC/DagsHub (9) | GitHub repo, meaningful commits | verified | https://github.com/l248012/churn-mlops (private) |
+| 2 | | Feature branch + PR | implemented | branch `feat/dvc-kfp-pipeline` (PR pending) |
+| 2 | | DVC tracking | verified | `data/raw/telco_churn.csv.dvc` (md5 3b0bfab2…) |
+| 2 | | DVC remote on DagsHub | blocked | needs DagsHub account/token |
+| 2 | | Code+data version recovery in separate worktree | pending | |
+| 2 | | `.dvc` merge-conflict handling | pending | |
+| 3 | MLflow (9) | Multiple experiments, params, metrics, plots, duration, Git SHA, data md5, feature version | implemented | verified against a local SQLite store; DagsHub pending |
+| 3 | | Registry statuses candidate/approved/rejected/deployed + champion alias | implemented | `src/churn/registry.py`; `tests/test_model.py::test_registry_roundtrip` |
+| 3 | | Model selection rationale | pending | REPORT.md |
+| 4 | Feast (6) | Entity, source, feature view, feature service, yaml | verified | `feature_store/feature_repo/` |
+| 4 | | Historical retrieval for training | verified | `steps.prepare`; KFP run 2b5eafa8 prepare-features pod |
+| 4 | | Materialize + online query, consistency | verified | `tests/test_feature_store.py`; 0 mismatches in KFP run |
+| 4 | | Tests: keys, timestamps, TTL/staleness, nulls, schema | verified | `tests/test_feature_store.py` |
+| 5 | Airflow/KFP (12) | KFP standalone runtime on local k8s | verified | KFP 2.18.1 on minikube profile `churn` (k8s 1.36.1) |
+| 5 | | Actual component pods + artifact chaining | verified | KFP run `2b5eafa8-6cc8-42c8-82ac-100deb31600e` (A–C succeeded) |
+| 5 | | Conditional registration/build step | implemented | `dsl.If` in `pipelines/kubeflow/pipeline.py`; needs MLflow |
+| 5 | | Airflow → KFP via least-privilege authenticated path | verified | `k8s/kfp-client-rbac.yaml`; proxy call from Airflow container |
+| 5 | | Scheduled DAG, retries, logging | implemented | `pipelines/airflow/dags/churn_training.py` |
+| 5 | | Single trigger runs full workflow; failure propagates | in progress | |
+| 5 | | KFP task-level retry | open issue | retry policy compiled (`maxRetryCount: 2`) but only one attempt observed; to re-test |
+| 6 | Tests/CI/CD/scanning (12) | Unit/data/model/API/integration/regression/feature tests | verified | 51 passed locally (`pytest`) |
+| 6 | | GitHub Actions lint/test/scan/build; failed gate | pending | |
+| 7 | Docker/Flask/BentoML (10) | Flask endpoints, validation, auth, metrics | verified | `serving/app.py`; `tests/test_api.py`; Compose curl checks |
+| 7 | | Gunicorn production image, Compose | verified | `docker/Dockerfile.api`, `docker-compose.yml` (dev-local model) |
+| 7 | | Image built from an approved registry version | blocked | needs MLflow registry (DagsHub) |
+| 7 | | BentoML | pending (deferred to final stage) | |
+| 8 | AWS (12) | Budget, S3, ECR, EC2, IAM, CloudWatch, live prediction | blocked | no AWS account yet |
+| 9 | Kubernetes (6) | Deployment/Service, probes, 2+ replicas, scale, self-heal | pending | |
+| 10 | Monitoring/retraining (6) | Prometheus metrics + Grafana dashboard/alert rules | implemented | `monitoring/`; targets up, rules loaded |
+| 10 | | Fired alert | pending | |
+| 10 | | Scheduled + condition-triggered retraining, comparison, reject, promote, rollback | implemented / pending | `churn_monitoring` DAG; demos pending |
+| 11 | Security/ethics (2) | Secrets handling, least privilege, safe logs, licensing, fairness, risks | in progress | `.gitignore`, `.env.example`, RBAC, API key; report pending |
+| 12 | Docs/demo (10) | README, diagrams, report, contribution statement | pending | |

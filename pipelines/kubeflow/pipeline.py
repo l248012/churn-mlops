@@ -19,7 +19,7 @@ from kfp.dsl import Artifact, Dataset, Input, Metrics, Model, Output
 IMAGE = os.environ.get("CHURN_ML_IMAGE", "churn-ml:dev")
 SECRET = "churn-pipeline-env"  # created by scripts/kfp_secret.sh from .env (never committed)
 SECRET_KEYS = ["MLFLOW_TRACKING_URI", "MLFLOW_TRACKING_USERNAME", "MLFLOW_TRACKING_PASSWORD",
-               "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "S3_ENDPOINT_URL",
+               "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "S3_ENDPOINT_URL",
                "GITHUB_REPOSITORY", "GITHUB_DISPATCH_TOKEN"]
 
 

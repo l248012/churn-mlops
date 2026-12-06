@@ -13,6 +13,7 @@ import hmac
 import json
 import logging
 import os
+import socket
 import threading
 import time
 import uuid
@@ -131,7 +132,9 @@ def create_app(model_dir: str | None = None, params: dict | None = None) -> Flas
 
     @app.get("/health")
     def health():
-        return jsonify({"status": "ok", "model_loaded": True, "model_version": bundle.version})
+        # instance = pod/container hostname: shows which replica answered (load-balancing demo)
+        return jsonify({"status": "ok", "model_loaded": True, "model_version": bundle.version,
+                        "instance": socket.gethostname()})
 
     @app.get("/model-info")
     def model_info():

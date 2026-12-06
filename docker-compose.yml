@@ -20,6 +20,9 @@ x-airflow: &airflow
     AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin
     AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/secrets/airflow_passwords.json
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    # WSL2 clock resyncs ("Time jumped backwards") made task JWTs look issued in the future;
+    # 60 s leeway (default 10 s) absorbs that without weakening token expiry meaningfully.
+    AIRFLOW__API_AUTH__JWT_LEEWAY: "60"
     AIRFLOW__CORE__PARALLELISM: "4"
     PROMETHEUS_URL: http://prometheus:9090
     KFP_TOKEN_FILE: /opt/airflow/secrets/kfp-token
@@ -56,7 +59,9 @@ services:
   airflow-init:
     <<: *airflow
     entrypoint: /bin/bash
-    command: -c "airflow db migrate && mkdir -p /opt/airflow/data/runs"
+    # root only for this one-shot job: give the airflow user (uid 50000) the named volumes
+    user: "0:0"
+    command: -c "airflow db migrate && mkdir -p /opt/airflow/data/runs && chown -R 50000:0 /opt/airflow/data /opt/airflow/logs"
     restart: "no"
 
   airflow-apiserver:
@@ -120,7 +125,7 @@ services:
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports: ["127.0.0.1:3000:3000"]
-    mem_limit: 384m
+    mem_limit: 512m
 
 networks:
   # The docker network minikube created for the `churn` profile; lets Airflow reach the

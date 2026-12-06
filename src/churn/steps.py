@@ -21,22 +21,13 @@ from churn import registry
 from churn.config import REPO_ROOT, load_params
 from churn.evaluate import check_gates, compare_to_champion, compute_metrics, save_plots, subgroup_metrics
 from churn.features import assign_split, engineer
-from churn.ingestion import load_raw, standardize
+from churn.ingestion import load_dataset, md5_of  # noqa: F401 - md5_of re-exported for KFP components
 from churn.monitoring import build_baseline
 from churn.predict import ModelBundle
 from churn.train import tune
 from churn.validation import validate_batch
 
 LABEL_DELAY = pd.Timedelta(days=1)  # constructed: label observed one day after the feature snapshot
-
-
-def md5_of(path) -> str:
-    """Same hash DVC records in .dvc files, linking a run to a DVC data version."""
-    h = hashlib.md5()  # nosec B324 - content fingerprint, not security
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def provenance(raw_csv=None) -> dict:
@@ -55,19 +46,6 @@ def provenance(raw_csv=None) -> dict:
     if raw_csv:
         out["data_md5"] = md5_of(raw_csv)
     return out
-
-
-def load_dataset(raw_csv, params: dict) -> pd.DataFrame:
-    """Raw vendor CSV -> project schema. Extra (simulated) batches already in project
-    schema can be appended via a sibling file listed in the env var CHURN_EXTRA_DATA."""
-    df = standardize(load_raw(raw_csv), params["data"]["snapshot_timestamp"])
-    extra = os.environ.get("CHURN_EXTRA_DATA")
-    if extra and Path(extra).exists():
-        add = pd.read_csv(extra, dtype={"customer_id": str})
-        add["event_timestamp"] = pd.to_datetime(add["event_timestamp"], utc=True)
-        df["event_timestamp"] = pd.to_datetime(df["event_timestamp"], utc=True)
-        df = pd.concat([df, add[df.columns]], ignore_index=True)
-    return df
 
 
 def prepare(raw_csv, out_dir, feast_workdir=None, params=None) -> dict:

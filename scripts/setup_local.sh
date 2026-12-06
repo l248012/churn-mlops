@@ -43,7 +43,7 @@ NODE_IP=$(minikube -p "$PROFILE" ip)
 sed -i "s#^KFP_K8S_API=.*#KFP_K8S_API=https://${NODE_IP}:8443#" .env
 
 # Secret consumed by KFP component pods (optional keys: empty ones are omitted).
-grep -E '^(MLFLOW_TRACKING_URI|MLFLOW_TRACKING_USERNAME|MLFLOW_TRACKING_PASSWORD|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|S3_ENDPOINT_URL|GITHUB_REPOSITORY|GITHUB_DISPATCH_TOKEN)=.+' .env \
+grep -E '^(MLFLOW_TRACKING_URI|MLFLOW_TRACKING_USERNAME|MLFLOW_TRACKING_PASSWORD|S3_ACCESS_KEY_ID|S3_SECRET_ACCESS_KEY|S3_ENDPOINT_URL|GITHUB_REPOSITORY|GITHUB_DISPATCH_TOKEN)=.+' .env \
   > secrets/pipeline.env || true
 $K -n kubeflow create secret generic churn-pipeline-env --from-env-file=secrets/pipeline.env \
   --dry-run=client -o yaml | $K apply -f - >/dev/null
