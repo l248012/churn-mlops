@@ -3,6 +3,7 @@
   python scripts/promote.py show
   python scripts/promote.py approve  --version 3 --reason "beats v2 on recall, reviewed plots"
   python scripts/promote.py reject   --version 4 --reason "fairness gap on dependents"
+  python scripts/promote.py check    --version 3 --digest sha256:...   (gate only; prints the image repo)
   python scripts/promote.py deployed --version 3 --digest sha256:...   (called by the deploy workflow)
 
 Only `approve` is a human decision; the deploy workflow refuses any version whose status is not
@@ -21,9 +22,18 @@ from churn import registry  # noqa: E402
 from churn.config import load_params  # noqa: E402
 
 
+def deploy_gate(version: str, status: str | None, recorded_digest: str | None, digest: str) -> None:
+    """The single deployment gate: only approved (or already deployed, for rollback) versions,
+    and only the exact image digest the build workflow recorded for that version."""
+    if status not in ("approved", "deployed"):
+        sys.exit(f"refusing: v{version} status is '{status}', not approved")
+    if not digest or digest != recorded_digest:
+        sys.exit("refusing: digest does not match the image recorded for this version")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("action", choices=["show", "approve", "reject", "deployed", "record-image"])
+    ap.add_argument("action", choices=["show", "approve", "reject", "check", "deployed", "record-image"])
     ap.add_argument("--version")
     ap.add_argument("--reason", default="")
     ap.add_argument("--digest", default="")
@@ -63,11 +73,12 @@ def main() -> None:
     elif a.action == "record-image":  # build workflow: link the immutable image to the version
         c.set_model_version_tag(name, a.version, "image_digest", a.digest)
         c.set_model_version_tag(name, a.version, "image", a.image)
+    elif a.action == "check":  # used by deploy scripts/workflows before touching anything
+        deploy_gate(a.version, status, mv.tags.get("image_digest"), a.digest)
+        print(mv.tags.get("image", ""))
+        return
     elif a.action == "deployed":
-        if status not in ("approved", "deployed"):
-            sys.exit(f"refusing: v{a.version} status is '{status}', not approved")
-        if a.digest != mv.tags.get("image_digest"):
-            sys.exit("refusing: digest does not match the image recorded for this version")
+        deploy_gate(a.version, status, mv.tags.get("image_digest"), a.digest)
         current = registry.get_alias_version(name, reg["champion_alias"])
         if current and current.version != a.version:
             c.set_registered_model_alias(name, "previous_champion", current.version)
