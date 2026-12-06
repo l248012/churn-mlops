@@ -36,7 +36,8 @@ def download(url: str, dest: str | Path, expected_sha256: str | None = None) -> 
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not url.startswith("https://"):
         raise ValueError("only https sources are allowed")
-    urllib.request.urlretrieve(url, dest)  # nosec B310 - scheme checked above
+    # scheme checked above
+    urllib.request.urlretrieve(url, dest)  # nosec B310
     actual = sha256_of(dest)
     if expected_sha256 and actual != expected_sha256:
         dest.unlink()
@@ -100,7 +101,7 @@ def load_raw(path: str | Path) -> pd.DataFrame:
 
 def md5_of(path) -> str:
     """Same hash DVC records in .dvc files, linking a run to a DVC data version."""
-    h = hashlib.md5()  # nosec B324 - content fingerprint, not security
+    h = hashlib.md5(usedforsecurity=False)  # content fingerprint (matches DVC), not security
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)

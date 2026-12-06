@@ -9,7 +9,9 @@ WORKDIR /app
 
 # ml.txt is a fully resolved lock file, so --no-deps installs exactly these versions.
 COPY requirements/ml.txt /tmp/ml.txt
-RUN pip install --no-deps -r /tmp/ml.txt && rm /tmp/ml.txt \
+# Apply Debian security updates not yet in the upstream base image (Trivy gate).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-deps -r /tmp/ml.txt && rm /tmp/ml.txt \
     && useradd --uid 10001 --create-home app
 
 COPY configs/ configs/

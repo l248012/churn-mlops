@@ -72,7 +72,8 @@ def prometheus_value(base_url: str, query: str):
     url = f"{base_url}/api/v1/query?{urllib.parse.urlencode({'query': query})}"
     if not url.startswith(("http://", "https://")):
         raise ValueError("prometheus url must be http(s)")
-    with urllib.request.urlopen(url, timeout=10) as resp:  # nosec B310 - scheme checked
+    # scheme checked
+    with urllib.request.urlopen(url, timeout=10) as resp:  # nosec B310
         result = json.load(resp)["data"]["result"]
     return float(result[0]["value"][1]) if result else None
 

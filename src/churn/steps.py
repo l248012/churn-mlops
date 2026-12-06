@@ -9,7 +9,8 @@ register -> Step D: conditional registration as `candidate`
 import hashlib
 import json
 import os
-import subprocess  # nosec B404 - only used for a fixed `git rev-parse` call
+# only used for a fixed `git rev-parse` call
+import subprocess  # nosec B404
 import tempfile
 from pathlib import Path
 
@@ -35,7 +36,8 @@ def provenance(raw_csv=None) -> dict:
     sha = os.environ.get("GIT_SHA")
     if not sha:
         try:
-            sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True,  # nosec
+            # fixed argv
+            sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True,  # nosec B603 B607
                                  text=True, check=True).stdout.strip()
         except (OSError, subprocess.CalledProcessError):
             sha = "unknown"

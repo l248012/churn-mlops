@@ -34,7 +34,8 @@ class ModelBundle:
     def load(cls, path: str | Path) -> "ModelBundle":
         path = Path(path)
         metadata = json.loads((path / "metadata.json").read_text(encoding="utf-8"))
-        model = joblib.load(path / "model.joblib")  # nosec B301 - trusted, image-baked artifact
+        # trusted, image-baked artifact
+        model = joblib.load(path / "model.joblib")  # nosec B301
         return cls(model=model, metadata=metadata)
 
     def save(self, path: str | Path) -> Path:

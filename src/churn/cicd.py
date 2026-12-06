@@ -21,7 +21,8 @@ def request_image_build(model_version: str, repo: str | None = None, workflow: s
         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
                  "X-GitHub-Api-Version": "2022-11-28"},
         method="POST")
-    with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 - fixed https URL
+    # fixed https URL
+    with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310
         if resp.status != 204:
             raise RuntimeError(f"dispatch failed with HTTP {resp.status}")
     return f"{repo}:{workflow}@{ref} model_version={model_version}"

@@ -8,7 +8,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_
 WORKDIR /app
 
 COPY requirements/serve.txt /tmp/serve.txt
-RUN pip install --no-deps -r /tmp/serve.txt && rm /tmp/serve.txt \
+# Apply Debian security updates not yet in the upstream base image (Trivy gate).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-deps -r /tmp/serve.txt && rm /tmp/serve.txt \
     && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 
 # Only the modules the API imports (no training / MLflow / Feast code or data).
