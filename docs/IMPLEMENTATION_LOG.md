@@ -87,3 +87,16 @@ unless explicitly labelled.
   `/health` 200; `/predict` without key 401; valid request 200 with probabilities and version; invalid 422
   with per-field details. Prometheus target `churn-api` up, 5 alert rules loaded; Grafana dashboard and 2 alert
   rules provisioned.
+
+## 9. Airflow → KFP integration runs
+- Unpausing `churn_training` created a genuine scheduled run `scheduled__2026-12-06T00:00:00+00:00`
+  (catchup=False). It and `manual-failure-path-1/2` failed because of three defects found and fixed:
+  1. `validate` imported `churn.steps` (training stack) inside the light task venv → `ModuleNotFoundError: joblib`.
+     Fix: `load_dataset`/`md5_of` moved to `churn.ingestion`.
+  2. `ImmatureSignatureError: The token is not yet valid (iat)` from the Airflow API server; WSL kernel log shows
+     `Time jumped backwards` (clock resync). Fix: `AIRFLOW__API_AUTH__JWT_LEEWAY=60`.
+  3. `ValueError: The key 'run_id' in args is a part of kwargs and therefore reserved` → parameter renamed `kfp_run_id`.
+- **`manual-failure-path-3`** (intended failure path, MLflow not yet configured): ingest ✓, validate ✓
+  (7,043 rows, churn 0.2654), submit ✓ → KFP run `bd0eb827-f0c8-4e59-9004-7c9599859e81`; that run failed at
+  register-model; `wait_for_kfp` raised `RuntimeError: KFP run bd0eb827-… finished with state FAILED`;
+  `record_outcome` = upstream_failed; DAG run = failed. Failure propagation from KFP to Airflow verified.

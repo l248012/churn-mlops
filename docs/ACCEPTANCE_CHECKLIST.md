@@ -31,7 +31,9 @@ Last updated: 2026-12-06.
 | 5 | | Conditional registration/build step | implemented | `dsl.If` in `pipelines/kubeflow/pipeline.py`; needs MLflow |
 | 5 | | Airflow → KFP via least-privilege authenticated path | verified | `k8s/kfp-client-rbac.yaml`; proxy call from Airflow container |
 | 5 | | Scheduled DAG, retries, logging | implemented | `pipelines/airflow/dags/churn_training.py` |
-| 5 | | Single trigger runs full workflow; failure propagates | in progress | |
+| 5 | | Single trigger runs full workflow | blocked | needs MLflow (DagsHub) for register step |
+| 5 | | KFP failure propagates to Airflow | verified | DAG run `manual-failure-path-3` → KFP `bd0eb827-f0c8-4e59-9004-7c9599859e81` |
+| 5 | | Scheduled execution | implemented | `scheduled__2026-12-06T00:00:00+00:00` was created by the scheduler (failed on a since-fixed bug) |
 | 5 | | KFP task-level retry | open issue | retry policy compiled (`maxRetryCount: 2`) but only one attempt observed; to re-test |
 | 6 | Tests/CI/CD/scanning (12) | Unit/data/model/API/integration/regression/feature tests | verified | 51 passed locally (`pytest`) |
 | 6 | | GitHub Actions lint/test/scan/build; failed gate | pending | |

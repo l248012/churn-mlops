@@ -77,15 +77,15 @@ def churn_training():
     # retries=0: a FAILED pipeline must fail the DAG run, not be re-polled; transient
     # API errors are retried inside wait_run.
     @task.external_python(python=VENV, expect_airflow=False, retries=0, execution_timeout=timedelta(minutes=75))
-    def wait_for_kfp(run_id: str) -> str:
+    def wait_for_kfp(kfp_run_id: str) -> str:  # "run_id" is reserved by Airflow's context
         from churn.orchestration import wait_run
-        return wait_run(run_id)
+        return wait_run(kfp_run_id)
 
     @task.external_python(python=VENV, expect_airflow=False)
-    def record_outcome(run_id: str, state: str) -> dict:
+    def record_outcome(kfp_run_id: str, state: str) -> dict:
         from churn.config import load_params
         from churn.orchestration import mlflow_outcome
-        outcome = mlflow_outcome(run_id, load_params()["registry"]["model_name"])
+        outcome = mlflow_outcome(kfp_run_id, load_params()["registry"]["model_name"])
         print(f"pipeline outcome: {outcome}")
         return outcome
 
@@ -99,9 +99,9 @@ def churn_training():
     c = run_context()
     ing = ingest(c["dag_run_id"])
     val = validate(ing, c["extra_data_uri"])
-    run_id = submit_kfp(val, c["reason"], c["request_build"], c["dag_run_id"])
-    state = wait_for_kfp(run_id)
-    record_outcome(run_id, state)
+    kfp_run_id = submit_kfp(val, c["reason"], c["request_build"], c["dag_run_id"])
+    state = wait_for_kfp(kfp_run_id)
+    record_outcome(kfp_run_id, state)
 
 
 churn_training()
