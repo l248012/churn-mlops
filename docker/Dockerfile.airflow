@@ -1,0 +1,14 @@
+# Official Airflow image + an isolated venv for the project's task code.
+# Airflow keeps its own constraint-pinned dependencies; tasks decorated with
+# @task.external_python run in /opt/churn-venv (KFP SDK, pandas, MLflow client),
+# avoiding the kfp (kubernetes<31) vs Airflow (kubernetes 36) conflict.
+FROM apache/airflow:3.4.0-python3.12@sha256:818f94affc5bd7ce0be0cc04f2ace09aa8382e65190a73a08881229ff32700cb
+
+USER root
+COPY requirements/airflow-tasks.txt /tmp/airflow-tasks.txt
+RUN python -m venv /opt/churn-venv \
+    && /opt/churn-venv/bin/pip install --no-cache-dir --no-deps -r /tmp/airflow-tasks.txt \
+    && rm /tmp/airflow-tasks.txt \
+    # make the bind-mounted project code (/opt/airflow/src) importable inside the venv
+    && echo "/opt/airflow/src" > /opt/churn-venv/lib/python3.12/site-packages/churn.pth
+USER airflow

@@ -1,0 +1,26 @@
+# .dvc merge conflict 2026-12-06T14:29:50Z (worktree .worktrees/conflict, local demo branches)
+branch demo/batch-a: 1fe1a82 demo A: batch 2000 rows (seed 9)
+branch demo/batch-b: 078dc79 demo B: batch 2500 rows (seed 10)
+## git merge demo/batch-b
+CONFLICT (content): Merge conflict in data/feedback/simulated_batch.csv.dvc
+Automatic merge failed; fix conflicts and then commit the result.
+## conflicted .dvc file
+outs:
+<<<<<<< HEAD
+- md5: eb1833483986839d765add754c7a36ee
+  size: 329192
+=======
+- md5: 65ebbaa28550ff295f13ab9e02ad327c
+  size: 412597
+>>>>>>> demo/batch-b
+  isexec: true
+  hash: md5
+  path: simulated_batch.csv
+## resolution: keep demo/batch-b (reviewed: larger batch); git checkout --theirs + dvc checkout
+Updated 1 path from the index
+A       data/feedback/simulated_batch.csv
+workspace data: 2500 rows, md5 65ebbaa28550ff295f13ab9e02ad327c
+Data and pipelines are up to date.
+merge commit: c71d5dd Merge demo/batch-b: resolve .dvc conflict by keeping B's data version parents: 1fe1a82 078dc79
+- md5: 65ebbaa28550ff295f13ab9e02ad327c
+  hash: md5

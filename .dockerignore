@@ -1,0 +1,13 @@
+# Default-deny: only paths the Dockerfiles COPY are sent to the daemon.
+*
+!requirements/*.txt
+!configs/
+!src/
+!serving/
+!feature_store/feature_repo/feature_store.yaml
+!feature_store/feature_repo/features.py
+!build/model/
+!pipelines/airflow/dags/
+**/__pycache__
+**/*.pyc
+.env

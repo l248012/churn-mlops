@@ -1,0 +1,31 @@
+# Immutable inference image: code + ONE approved model bundle baked in.
+# The model is fetched from the MLflow registry by scripts/fetch_model.py into
+# build/model/ before `docker build`; rollback = redeploy the previous image digest.
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONPATH=/app/src:/app MODEL_DIR=/app/model
+WORKDIR /app
+
+COPY requirements/serve.txt /tmp/serve.txt
+# Apply Debian security updates not yet in the upstream base image (Trivy gate).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-deps -r /tmp/serve.txt && rm /tmp/serve.txt \
+    && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+
+# Only the modules the API imports (no training / MLflow / Feast code or data).
+COPY src/churn/__init__.py src/churn/features.py src/churn/validation.py src/churn/predict.py \
+     src/churn/evaluate.py src/churn/monitoring.py src/churn/
+COPY serving/__init__.py serving/app.py serving/wsgi.py serving/
+COPY build/model/ /app/model/
+
+ARG MODEL_VERSION=unknown
+ARG GIT_SHA=unknown
+LABEL org.opencontainers.image.title="churn-api" org.opencontainers.image.revision=${GIT_SHA} \
+      churn.model.name="churn-classifier" churn.model.version=${MODEL_VERSION}
+
+USER 10001
+EXPOSE 8000
+# 1 worker x 4 threads: metrics/drift state stays in one process; scale with replicas.
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "4", "--timeout", "30", \
+     "--access-logfile", "-", "--access-logformat", "%(h)s \"%(r)s\" %(s)s %(L)ss", "serving.wsgi:app"]

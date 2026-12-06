@@ -1,0 +1,81 @@
+# Quality gates on every push and pull request. Any failing step fails the run;
+# the build/deploy workflows require this workflow's checks to pass (see docs/DEPLOYMENT.md).
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:   # reused by build-model-image.yml so a release re-runs the same gates
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MLFLOW_DISABLE_AGENT_HINT: "1"
+  TRIVY_IMAGE: aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb  # 0.76.2
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12.16"
+          cache: pip
+          cache-dependency-path: requirements/dev.txt
+      - name: Install locked dependencies
+        run: pip install --no-deps -r requirements/dev.txt
+      - name: Lint (flake8)
+        run: flake8 src serving tests pipelines feature_store scripts
+      - name: Code security scan (bandit)
+        run: bandit -q -r src serving scripts pipelines
+      - name: Dependency vulnerability scan (pip-audit)
+        run: |
+          for f in requirements/serve.txt requirements/ml.txt requirements/airflow-tasks.txt; do
+            echo "::group::$f"; pip-audit -r "$f" --no-deps --disable-pip --progress-spinner off; echo "::endgroup::"
+          done
+          # dev/CI tooling only (never in an image). diskcache (via DVC) has no fixed release; the advisory
+          # needs write access to the local DVC cache dir. Accepted and documented in REPORT.md risks.
+          pip-audit -r requirements/dev.txt --no-deps --disable-pip --progress-spinner off \
+            --ignore-vuln GHSA-w8v5-vhqr-4h9v --ignore-vuln PYSEC-2026-2447
+      - name: Tests (unit, data, feature store, model, regression, API, integration)
+        run: pytest -q --junitxml=pytest-report.xml
+      - name: Pipeline definitions compile
+        run: |
+          python pipelines/kubeflow/pipeline.py
+          python -m py_compile pipelines/airflow/dags/*.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: pytest-report
+          path: pytest-report.xml
+
+  image:
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12.16"
+          cache: pip
+          cache-dependency-path: requirements/dev.txt
+      - run: pip install --no-deps -r requirements/dev.txt
+      - name: CI-only sample model (never published)
+        run: python scripts/train_sample_bundle.py
+      - name: Build API image
+        run: docker build -f docker/Dockerfile.api --build-arg MODEL_VERSION=ci-sample --build-arg GIT_SHA=${{ github.sha }} -t churn-api:ci .
+      - name: Container smoke test
+        run: bash scripts/smoke_test.sh churn-api:ci ci-sample
+      - name: Image vulnerability scan (Trivy, fail on fixable HIGH/CRITICAL)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress churn-api:ci

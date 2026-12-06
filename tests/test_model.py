@@ -77,6 +77,7 @@ def test_registry_roundtrip(pipeline_run, params, tmp_path):
     assert mv.tags["status"] == "candidate"
     bundle = ModelBundle.load(registry.download_bundle(name, version, tmp_path))
     assert bundle.metadata["git_sha"] and bundle.metadata["data_md5"]
+    assert bundle.metadata["run_id"] == mv.run_id
     with pytest.raises(ValueError):
         registry.set_status(name, version, "promoted-without-review")
 

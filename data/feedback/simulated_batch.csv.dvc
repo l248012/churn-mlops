@@ -1,0 +1,6 @@
+outs:
+- md5: c15b5131dda32a13ee6b5fc825164764
+  size: 495014
+  isexec: true
+  hash: md5
+  path: simulated_batch.csv

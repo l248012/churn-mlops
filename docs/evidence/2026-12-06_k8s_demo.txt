@@ -1,0 +1,38 @@
+# Kubernetes demo 2026-12-06T08:45:16Z (image churn-api:dev-local-*, dev-local model)
+## load balancing: 12 requests to Service churn-api from inside the cluster
+{'churn-api-64cf9448d7-x4plw': 6, 'churn-api-64cf9448d7-fcjmd': 6}
+## scale to 3
+Waiting for deployment "churn-api" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "churn-api" rollout to finish: 2 of 3 updated replicas are available...
+deployment "churn-api" successfully rolled out
+churn-api-64cf9448d7-c4sw7   1/1   Running   0     7s
+churn-api-64cf9448d7-fcjmd   1/1   Running   0     27s
+churn-api-64cf9448d7-x4plw   1/1   Running   0     34s
+## self-healing: delete one pod
+deleting pod/churn-api-64cf9448d7-c4sw7
+pod "churn-api-64cf9448d7-c4sw7" deleted from churn-serving namespace
+churn-api-64cf9448d7-czgxc   1/1   Running   0     8s
+churn-api-64cf9448d7-fcjmd   1/1   Running   0     35s
+churn-api-64cf9448d7-x4plw   1/1   Running   0     42s
+## container crash: SIGQUIT to gunicorn master (PID 1) -> container exits -> kubelet restarts it
+before: churn-api-64cf9448d7-x4plw   1/1   Running   0     10m
+after:  churn-api-64cf9448d7-x4plw   1/1   Running   1 (6s ago)   10m
+lastState: Completed exit=0
+## scale back to 2
+deployment "churn-api" successfully rolled out
+churn-api-64cf9448d7-czgxc   1/1   Running       0            10m
+churn-api-64cf9448d7-fcjmd   1/1   Running       0            10m
+churn-api-64cf9448d7-x4plw   1/1   Terminating   1 (7s ago)   10m
+## probes
+readiness=/health liveness=/health
+## events
+10m         Normal    ScalingReplicaSet   deployment/churn-api              Scaled up replica set churn-api-64cf9448d7 from 2 to 3
+10m         Normal    SuccessfulCreate    replicaset/churn-api-64cf9448d7   Created pod: churn-api-64cf9448d7-c4sw7
+10m         Normal    Started             pod/churn-api-64cf9448d7-c4sw7    Container started
+10m         Normal    Killing             pod/churn-api-64cf9448d7-c4sw7    Stopping container api
+10m         Normal    SuccessfulCreate    replicaset/churn-api-64cf9448d7   Created pod: churn-api-64cf9448d7-czgxc
+10m         Normal    Started             pod/churn-api-64cf9448d7-czgxc    Container started
+7s          Normal    Started             pod/churn-api-64cf9448d7-x4plw    Container started
+0s          Normal    SuccessfulDelete    replicaset/churn-api-64cf9448d7   Deleted pod: churn-api-64cf9448d7-x4plw
+0s          Normal    Killing             pod/churn-api-64cf9448d7-x4plw    Stopping container api
+0s          Normal    ScalingReplicaSet   deployment/churn-api              Scaled down replica set churn-api-64cf9448d7 from 3 to 2

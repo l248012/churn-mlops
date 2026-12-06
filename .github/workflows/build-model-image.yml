@@ -1,0 +1,71 @@
+# Release image for ONE registered model version. Dispatched by the KFP pipeline after a candidate
+# is registered (or manually). Building is not deploying: deployment is a separate, human-approved step.
+# Registry: GHCR (private package of this private repo) until the AWS account exists; then ECR via OIDC.
+name: build-model-image
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_version:
+        description: MLflow registry version of churn-classifier
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-model-image-${{ inputs.model_version }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release-image:
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write   # push to ghcr.io/<owner>/churn-api only
+    env:
+      MODEL_VERSION: ${{ inputs.model_version }}
+      MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+      MLFLOW_TRACKING_USERNAME: ${{ secrets.MLFLOW_TRACKING_USERNAME }}
+      MLFLOW_TRACKING_PASSWORD: ${{ secrets.MLFLOW_TRACKING_PASSWORD }}
+      TRIVY_IMAGE: aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+    steps:
+      - name: Validate input
+        run: '[[ "$MODEL_VERSION" =~ ^[0-9]+$ ]] || { echo "model_version must be a number"; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12.16"
+          cache: pip
+          cache-dependency-path: requirements/dev.txt
+      - run: pip install --no-deps -r requirements/dev.txt
+      - name: Fetch the exact registered bundle (must be candidate or approved)
+        run: python scripts/fetch_model.py --version "$MODEL_VERSION" --require-status candidate,approved
+      - name: Build
+        run: |
+          IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/churn-api
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          docker build -f docker/Dockerfile.api --build-arg MODEL_VERSION="$MODEL_VERSION" \
+            --build-arg GIT_SHA="$GITHUB_SHA" -t "$IMAGE:v$MODEL_VERSION-${GITHUB_SHA::8}" .
+      - name: Container smoke test
+        run: bash scripts/smoke_test.sh "$IMAGE:v$MODEL_VERSION-${GITHUB_SHA::8}" "$MODEL_VERSION"
+      - name: Image vulnerability scan (Trivy)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$IMAGE:v$MODEL_VERSION-${GITHUB_SHA::8}"
+      - name: Push and record digest on the model version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          TAG="$IMAGE:v$MODEL_VERSION-${GITHUB_SHA::8}"
+          docker push -q "$TAG"
+          DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' "$TAG" | cut -d@ -f2)
+          python scripts/promote.py record-image --version "$MODEL_VERSION" --digest "$DIGEST" --image "$IMAGE"
+          echo "### model v$MODEL_VERSION -> \`$IMAGE@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Next: human review, then: python scripts/promote.py approve --version $MODEL_VERSION --reason ..." >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,110 @@
+# Architecture
+
+One reusable Python package (`src/churn`) holds all ML logic. Airflow, Kubeflow components, the Flask API,
+CI and tests call into it, so there is exactly one implementation of validation, features, training,
+evaluation and prediction.
+
+## System diagram
+
+```mermaid
+flowchart LR
+  subgraph Source
+    GH[(IBM Telco CSV<br/>pinned commit, Apache-2.0)]
+  end
+  subgraph Versioning
+    GIT[GitHub repo<br/>code, configs, pipeline defs]
+    DVC[DVC → DagsHub storage<br/>raw data versions]
+    MLF[MLflow on DagsHub<br/>runs + model registry]
+  end
+  subgraph Local["Local machine (WSL2)"]
+    subgraph Compose["Docker Compose"]
+      AF[Airflow 3.4<br/>scheduler, api-server,<br/>dag-processor + Postgres]
+      API1[Flask/Gunicorn API]
+      PROM[Prometheus] --> GRAF[Grafana<br/>dashboard + alerts]
+    end
+    subgraph MK["minikube profile 'churn' (k8s 1.36)"]
+      KAPI[[k8s API server<br/>service proxy + RBAC]]
+      KFP[KFP 2.18 standalone<br/>Argo, MySQL, SeaweedFS]
+      PODS[component pods<br/>churn-ml image]
+      K8SAPI[churn-api Deployment<br/>2+ replicas + Service]
+    end
+  end
+  subgraph AWS
+    ECR[(ECR)]
+    EC2[EC2 + Docker<br/>churn API]
+    S3[(S3)]
+    CW[CloudWatch logs/metrics]
+  end
+  GH -->|ingest + checksum| AF
+  AF -->|validated snapshot / md5| PODS
+  AF -->|SA token, get/create on<br/>ml-pipeline proxy only| KAPI --> KFP --> PODS
+  PODS -->|Feast offline/online| PODS
+  PODS -->|params, metrics, plots,<br/>bundle, register candidate| MLF
+  PODS -->|workflow_dispatch| GHA[GitHub Actions]
+  GHA -->|build, scan, push digest| ECR
+  GHA -->|approved digest via SSM| EC2
+  ECR --> EC2
+  EC2 --> CW
+  API1 -->|/metrics| PROM
+  PROM -->|drift / feedback F1| AF
+```
+
+## Training and promotion workflow
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant S as Schedule / churn_monitoring
+  participant A as Airflow churn_training
+  participant K as KFP pipeline (pods)
+  participant M as MLflow registry
+  participant G as GitHub Actions
+  participant H as Human reviewer
+  participant E as EC2 (prod)
+  S->>A: weekly schedule, or drift / low feedback F1 (24 h cooldown)
+  A->>A: ingest (pinned URL, sha256) → validate (schema, ranges, nulls, uniqueness)
+  A->>K: submit run (data_uri, md5) via k8s API proxy
+  K->>K: A prepare: Feast apply → point-in-time retrieval → materialize → online check → split
+  K->>K: B train: grid on train, select on validation (one MLflow run per candidate)
+  K->>K: C evaluate: held-out test, gates, champion on SAME test split, fairness, plots
+  alt gates and non-regression pass
+    K->>M: D register version, status=candidate
+    K->>G: dispatch build-model-image(version)
+    G->>G: re-run CI gates, fetch bundle, build, smoke test, Trivy
+    G->>M: record image digest on the version
+    H->>M: promote.py approve (reason recorded)
+    H->>G: dispatch deploy(version, digest)
+    G->>M: verify status=approved and digest matches
+    G->>E: deploy digest via SSM; verify /health and prediction
+    G->>M: status=deployed, alias champion (old → previous_champion)
+  else fail
+    K->>M: run tagged rejected (reason); champion untouched
+    K-->>A: pipeline FAILED or no registration
+  end
+  A->>A: wait for terminal state (fail DAG if KFP failed) → record outcome
+```
+
+## Responsibilities
+| Concern | Where | Why there |
+|---|---|---|
+| Scheduling, ingestion, validation, retraining triggers | Airflow | time/condition based orchestration, retries, run history |
+| ML graph (features → train → evaluate → register → build) | Kubeflow Pipelines | containerised steps on Kubernetes with artifact lineage between pods |
+| Features, point-in-time correctness, online lookup | Feast (file offline store, SQLite online store) | one definition of features for training and online retrieval |
+| Experiments, registry, statuses | MLflow on DagsHub | lineage of params/metrics/artifacts, versioned models with tags/aliases |
+| Data versions | DVC (DagsHub remote) | large files outside Git, recoverable by commit |
+| Serving | Flask + Gunicorn, model baked into image | immutable image per approved model; rollback = previous digest |
+| Orchestrated serving demo | minikube Deployment/Service | probes, replicas, self-healing, rolling updates |
+| Cloud serving | EC2 + ECR + CloudWatch | smallest practical AWS footprint |
+
+## Key design decisions
+- **Python 3.12 everywhere** (local, KFP pods, API, Airflow) so serialized models load identically.
+- **Seeded hash split on `customer_id`**: deterministic and stable when new rows are appended, so the
+  champion and a candidate can be compared on the same held-out customers without leakage.
+- **Airflow → KFP access through the Kubernetes API proxy** with a ServiceAccount restricted to
+  `get`/`create` on the `ml-pipeline` service proxy: authenticated, auditable, nothing published on a host port.
+- **Airflow task venv**: KFP SDK needs `kubernetes<31`, Airflow 3.4 pins 36; tasks use `@task.external_python`.
+- **Approval** is a registry status set by a human (`scripts/promote.py approve`), checked by the deploy workflow
+  together with the image digest recorded at build time (GitHub environment reviewers are not available on this
+  account's plan for private repositories).
+- **Training-serving consistency**: `churn.features.engineer()` populates Feast and runs in the API; learned
+  transforms (scaling, one-hot) are inside the serialized sklearn Pipeline. Tests compare offline vs online values.

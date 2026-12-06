@@ -9,7 +9,8 @@ register -> Step D: conditional registration as `candidate`
 import hashlib
 import json
 import os
-import subprocess  # nosec B404 - only used for a fixed `git rev-parse` call
+# only used for a fixed `git rev-parse` call
+import subprocess  # nosec B404
 import tempfile
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from churn import registry
 from churn.config import REPO_ROOT, load_params
 from churn.evaluate import check_gates, compare_to_champion, compute_metrics, save_plots, subgroup_metrics
 from churn.features import assign_split, engineer
-from churn.ingestion import load_raw, standardize
+from churn.ingestion import load_dataset, md5_of  # noqa: F401 - md5_of re-exported for KFP components
 from churn.monitoring import build_baseline
 from churn.predict import ModelBundle
 from churn.train import tune
@@ -30,21 +31,13 @@ from churn.validation import validate_batch
 LABEL_DELAY = pd.Timedelta(days=1)  # constructed: label observed one day after the feature snapshot
 
 
-def md5_of(path) -> str:
-    """Same hash DVC records in .dvc files, linking a run to a DVC data version."""
-    h = hashlib.md5()  # nosec B324 - content fingerprint, not security
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def provenance(raw_csv=None) -> dict:
     """Code, data and feature-definition versions recorded with every run."""
     sha = os.environ.get("GIT_SHA")
     if not sha:
         try:
-            sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True,  # nosec
+            # fixed argv
+            sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True,  # nosec B603 B607
                                  text=True, check=True).stdout.strip()
         except (OSError, subprocess.CalledProcessError):
             sha = "unknown"
@@ -55,19 +48,6 @@ def provenance(raw_csv=None) -> dict:
     if raw_csv:
         out["data_md5"] = md5_of(raw_csv)
     return out
-
-
-def load_dataset(raw_csv, params: dict) -> pd.DataFrame:
-    """Raw vendor CSV -> project schema. Extra (simulated) batches already in project
-    schema can be appended via a sibling file listed in the env var CHURN_EXTRA_DATA."""
-    df = standardize(load_raw(raw_csv), params["data"]["snapshot_timestamp"])
-    extra = os.environ.get("CHURN_EXTRA_DATA")
-    if extra and Path(extra).exists():
-        add = pd.read_csv(extra, dtype={"customer_id": str})
-        add["event_timestamp"] = pd.to_datetime(add["event_timestamp"], utc=True)
-        df["event_timestamp"] = pd.to_datetime(df["event_timestamp"], utc=True)
-        df = pd.concat([df, add[df.columns]], ignore_index=True)
-    return df
 
 
 def prepare(raw_csv, out_dir, feast_workdir=None, params=None) -> dict:
@@ -119,9 +99,10 @@ def train(train_pq, val_pq, bundle_dir, context: dict, params=None) -> dict:
     f = params["features"]
     tr, va = pd.read_parquet(train_pq), pd.read_parquet(val_pq)
     tracking = registry.tracking_configured()
+    run_id = ""
     if tracking:
         mlflow.set_experiment(os.environ.get("MLFLOW_EXPERIMENT_NAME", "churn-training"))
-        mlflow.start_run(run_name=context.get("run_name"))
+        run_id = mlflow.start_run(run_name=context.get("run_name")).info.run_id
         mlflow.set_tags({**context, "stage": "training-pipeline", "status": "evaluating"})
         mlflow.log_params({"train_rows": len(tr), "validation_rows": len(va),
                            "selection_metric": "validation_roc_auc"})
@@ -141,19 +122,18 @@ def train(train_pq, val_pq, bundle_dir, context: dict, params=None) -> dict:
                     "validation_metrics": best["val_metrics"], "train_seconds": best["train_seconds"],
                     "numeric": f["numeric"], "categorical": f["categorical"],
                     "threshold": params["evaluation"]["threshold"],
-                    "drift_baseline": build_baseline(tr, f["numeric"], f["categorical"]), **context}
+                    "drift_baseline": build_baseline(tr, f["numeric"], f["categorical"]),
+                    **context, "run_id": run_id}
         ModelBundle(best["model"], metadata).save(bundle_dir)
-        run_id = None
         if tracking:
             mlflow.set_tags({"model_type": best["kind"]})
             mlflow.log_params({f"best_{k}": v for k, v in best["hyperparams"].items()})
             mlflow.log_metrics({f"val_{k}": v for k, v in best["val_metrics"].items()})
             mlflow.log_metric("train_seconds", best["train_seconds"])
-            run_id = mlflow.active_run().info.run_id
     finally:
         if tracking:
             mlflow.end_run()
-    return {"run_id": run_id or "", "model_type": best["kind"], "val_metrics": best["val_metrics"]}
+    return {"run_id": run_id, "model_type": best["kind"], "val_metrics": best["val_metrics"]}
 
 
 def _champion_metrics(test: pd.DataFrame, params: dict, target: str):

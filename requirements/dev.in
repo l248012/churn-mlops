@@ -1,8 +1,11 @@
 # Local development and CI: everything above plus tooling.
 -r ml.in
 dvc[s3]
-kfp
+kfp-kubernetes>=2.18.1,<2.18.2
 pytest
 flake8
 pip-audit
 bandit
+# security fixes (pip-audit CI gate, 2026-12-06)
+filelock>=4.3.0
+semver>=3.1.3

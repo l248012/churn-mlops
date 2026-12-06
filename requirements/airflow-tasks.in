@@ -1,0 +1,8 @@
+# Isolated venv inside the Airflow image for @task.external_python tasks.
+# Kept separate because kfp 2.18 needs kubernetes<31 while Airflow 3.4 pins kubernetes 36.
+pandas
+numpy
+pyyaml
+boto3
+kfp>=2.18.1,<2.18.2
+mlflow-skinny>=3.17
