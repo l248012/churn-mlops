@@ -136,3 +136,34 @@ unless explicitly labelled.
   attempt never restarted the container; gunicorn handles SIGQUIT, which ends the process.
 - Limitations: single-node cluster (no node-failure tolerance); ClusterIP Service only (port-forward for host
   access pins to one pod); no HPA (manual scaling is what the rubric requires).
+
+## 14. DagsHub integration (2026-12-06)
+- Credentials checked without printing values (DagsHub API 200 for user and repo; GitHub token 200 for the repo).
+  `.env`, `.dvc/config.local` and `secrets/` are git-ignored; no tracked file matches env/secret/token/credential.
+- DVC: `scripts/setup_dagshub.sh` → remote `origin`; `dvc push`; deleted the local cache and workspace file;
+  `dvc pull` restored the raw CSV with the pinned sha256.
+- **MLflow 3 vs DagsHub**: `log_model` works (returns `models:/m-…`), but `register_model("runs:/<id>/model")`
+  fails with "Unable to find a logged_model with artifact_path model". Registering the logged-model URI works,
+  as do version tags, aliases and `load_model("models:/<name>@champion")`. `registry.log_bundle` now stores
+  the URI as run tag `logged_model_uri` and `register()` uses it; `run_id` is also stored as a version tag.
+- First end-to-end run `e2e-dagshub-1` → KFP `43ea2063-4b9e-48cf-874c-10c3290651d6`: prepare, train
+  (MLflow run `ac9250b6…`, val ROC-AUC 0.8297), evaluate (test ROC-AUC 0.8473, F1 0.627, gates pass, no
+  champion yet), register → **churn-classifier v1 = candidate**. Image-build dispatch: HTTP 404 three times
+  (GitHub dispatches only workflows present on the default branch) → DAG failed correctly. PR #1 merged
+  (`68e9ec7`) so the workflow exists on `main`.
+- Registry fetch: `fetch_model.py --version 1 --require-status candidate,approved` OK; `--require-status approved`
+  refused ("has status 'candidate'").
+
+## 15. DVC recovery and conflict
+- Simulated labelled batch tracked as v1 (`4de3d14`, 1500 rows) and v2 (`44cdaeb`, 3000 rows).
+- Recovery in `.worktrees/recover-v1` with an isolated empty cache: first attempt failed because plain
+  `dvc push` uploads only the checked-out version; `dvc push --all-commits` fixed it; v1 recovered with matching
+  md5. Evidence: `docs/evidence/2026-12-06_dvc_version_recovery.txt`.
+- Conflict: two local demo branches changed the batch; `git merge` conflicted in the `.dvc` file; resolved by
+  choosing B (`git checkout --theirs` + `dvc checkout`, verified md5). Evidence: `..._dvc_merge_conflict.txt`.
+
+## 16. Release gate
+- `promote.py check|deployed` share `deploy_gate()`: refuses status ≠ approved/deployed and any digest different
+  from the one the build workflow recorded (tests: `tests/test_promotion_gate.py`, 10 cases).
+- Limitation: anyone with write access to the DagsHub registry could set the `status` tag directly; the gate
+  relies on registry access control (single maintainer) plus the audit tags `approved_by`/`approved_at`.
