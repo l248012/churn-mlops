@@ -22,7 +22,9 @@ dist/
 # --- data and generated artifacts (versioned by DVC or regenerated) ---
 /data/raw/*.csv
 /data/processed/
-/data/feedback/
+/data/feedback/*
+!/data/feedback/*.dvc
+!/data/feedback/.gitignore
 /artifacts/
 /mlruns/
 /mlartifacts/

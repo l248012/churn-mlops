@@ -84,7 +84,7 @@ def main() -> None:
         p = load_params()
         out = df.copy()
         out["customer_id"] = [f"SIM-{i:05d}" for i in range(len(out))]
-        out["event_timestamp"] = pd.Timestamp(p["data"]["snapshot_timestamp"]) + pd.Timedelta(days=30)
+        out["event_timestamp"] = pd.Timestamp(p["data"]["snapshot_timestamp"]) + pd.DateOffset(days=30)
         out["source"] = "simulated"
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         out.to_csv(a.out, index=False)
