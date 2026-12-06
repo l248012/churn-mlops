@@ -43,7 +43,7 @@ Last updated: 2026-12-06.
 | 7 | | Image built from an approved registry version | blocked | needs MLflow registry (DagsHub) |
 | 7 | | BentoML | pending (deferred to final stage) | |
 | 8 | AWS (12) | Budget, S3, ECR, EC2, IAM, CloudWatch, live prediction | blocked | no AWS account yet |
-| 9 | Kubernetes (6) | Deployment/Service, probes, 2+ replicas, scale, self-heal | pending | |
+| 9 | Kubernetes (6) | Deployment/Service, probes, 2 replicas, load balancing, scale 2→3→2, pod deletion → replacement, crashed container → restart | verified (dev-local image) | `docs/evidence/2026-12-06_k8s_demo.txt`; rolling update to the approved image pending |
 | 10 | Monitoring/retraining (6) | Prometheus metrics + Grafana dashboard/alert rules | implemented | `monitoring/`; targets up, rules loaded |
 | 10 | | Fired alert (simulated drift) | verified (dev-local model) | Prometheus `ChurnInputDrift` firing, Grafana rule Alerting: `docs/evidence/2026-12-06_*alerts_drift.json`; repeat with approved model pending |
 | 10 | | Scheduled + condition-triggered retraining, comparison, reject, promote, rollback | implemented / pending | `churn_monitoring` DAG; demos pending |

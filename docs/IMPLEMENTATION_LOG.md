@@ -127,3 +127,12 @@ unless explicitly labelled.
   Alerting (08:39:10Z). Evidence: `docs/evidence/2026-12-06_*`.
 - Finding: `ChurnApiHighLatency` went pending — p95 /predict 675 ms vs p50 40 ms because PSI was recomputed inside
   `/predict`. Fix: drift gauges are now refreshed in the `/metrics` handler (each scrape), off the request path.
+
+## 13. Kubernetes inference (minikube `churn`, namespace churn-serving, dev-local image)
+- `scripts/k8s_deploy.sh <image>`: loads image, applies Deployment/Service, API key Secret, rolling update.
+- Service spread 12 in-cluster requests 6/6 across the 2 replicas; scaled 2→3→2; deleted pod replaced;
+  SIGQUIT to gunicorn (PID 1) → container exited and kubelet restarted it (restartCount 1, Ready again).
+- Lesson: `SIGKILL` to PID 1 from inside its own PID namespace is ignored by the kernel, so the first crash
+  attempt never restarted the container; gunicorn handles SIGQUIT, which ends the process.
+- Limitations: single-node cluster (no node-failure tolerance); ClusterIP Service only (port-forward for host
+  access pins to one pod); no HPA (manual scaling is what the rubric requires).
