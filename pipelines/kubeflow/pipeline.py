@@ -132,9 +132,9 @@ def churn_pipeline(data_uri: str, data_md5: str = "", extra_data_uri: str = "", 
     train = _configure(train_model(train=prep.outputs["train"], validation=prep.outputs["validation"],
                                    context=prep.outputs["Output"]), memory="1536Mi")
     ev = _configure(evaluate_model(model=train.outputs["model"], test=prep.outputs["test"],
-                                   run_id=train.output), retries=1)
+                                   run_id=train.outputs["Output"]), retries=1)
     with dsl.If(ev.outputs["passed"] == True, name="quality-gate-passed"):  # noqa: E712 - KFP condition DSL
-        reg = _configure(register_model(run_id=train.output, decision=ev.outputs["decision"]), retries=2)
+        reg = _configure(register_model(run_id=train.outputs["Output"], decision=ev.outputs["decision"]), retries=2)
         with dsl.If(request_build == True, name="build-requested"):  # noqa: E712
             _configure(request_image_build(model_version=reg.output), retries=2)
 

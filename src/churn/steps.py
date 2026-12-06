@@ -119,9 +119,10 @@ def train(train_pq, val_pq, bundle_dir, context: dict, params=None) -> dict:
     f = params["features"]
     tr, va = pd.read_parquet(train_pq), pd.read_parquet(val_pq)
     tracking = registry.tracking_configured()
+    run_id = ""
     if tracking:
         mlflow.set_experiment(os.environ.get("MLFLOW_EXPERIMENT_NAME", "churn-training"))
-        mlflow.start_run(run_name=context.get("run_name"))
+        run_id = mlflow.start_run(run_name=context.get("run_name")).info.run_id
         mlflow.set_tags({**context, "stage": "training-pipeline", "status": "evaluating"})
         mlflow.log_params({"train_rows": len(tr), "validation_rows": len(va),
                            "selection_metric": "validation_roc_auc"})
@@ -141,19 +142,18 @@ def train(train_pq, val_pq, bundle_dir, context: dict, params=None) -> dict:
                     "validation_metrics": best["val_metrics"], "train_seconds": best["train_seconds"],
                     "numeric": f["numeric"], "categorical": f["categorical"],
                     "threshold": params["evaluation"]["threshold"],
-                    "drift_baseline": build_baseline(tr, f["numeric"], f["categorical"]), **context}
+                    "drift_baseline": build_baseline(tr, f["numeric"], f["categorical"]),
+                    **context, "run_id": run_id}
         ModelBundle(best["model"], metadata).save(bundle_dir)
-        run_id = None
         if tracking:
             mlflow.set_tags({"model_type": best["kind"]})
             mlflow.log_params({f"best_{k}": v for k, v in best["hyperparams"].items()})
             mlflow.log_metrics({f"val_{k}": v for k, v in best["val_metrics"].items()})
             mlflow.log_metric("train_seconds", best["train_seconds"])
-            run_id = mlflow.active_run().info.run_id
     finally:
         if tracking:
             mlflow.end_run()
-    return {"run_id": run_id or "", "model_type": best["kind"], "val_metrics": best["val_metrics"]}
+    return {"run_id": run_id, "model_type": best["kind"], "val_metrics": best["val_metrics"]}
 
 
 def _champion_metrics(test: pd.DataFrame, params: dict, target: str):

@@ -1,0 +1,656 @@
+# PIPELINE DEFINITION
+# Name: churn-training
+# Description: Churn: features -> train/tune -> evaluate -> register -> build
+# Inputs:
+#    data_md5: str [Default: '']
+#    data_uri: str
+#    extra_data_uri: str [Default: '']
+#    request_build: bool [Default: True]
+components:
+  comp-condition-1:
+    dag:
+      tasks:
+        condition-2:
+          componentRef:
+            name: comp-condition-2
+          dependentTasks:
+          - register-model
+          inputs:
+            parameters:
+              pipelinechannel--evaluate-model-passed:
+                componentInputParameter: pipelinechannel--evaluate-model-passed
+              pipelinechannel--register-model-Output:
+                taskOutputParameter:
+                  outputParameterKey: Output
+                  producerTask: register-model
+              pipelinechannel--request_build:
+                componentInputParameter: pipelinechannel--request_build
+          taskInfo:
+            name: build-requested
+          triggerPolicy:
+            condition: inputs.parameter_values['pipelinechannel--request_build'] ==
+              true
+        register-model:
+          cachingOptions: {}
+          componentRef:
+            name: comp-register-model
+          inputs:
+            artifacts:
+              decision:
+                componentInputArtifact: pipelinechannel--evaluate-model-decision
+            parameters:
+              run_id:
+                componentInputParameter: pipelinechannel--train-model-Output
+          retryPolicy:
+            backoffDuration: 30s
+            backoffFactor: 2.0
+            backoffMaxDuration: 3600s
+            maxRetryCount: 2
+          taskInfo:
+            name: register-model
+    inputDefinitions:
+      artifacts:
+        pipelinechannel--evaluate-model-decision:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        pipelinechannel--evaluate-model-passed:
+          parameterType: BOOLEAN
+        pipelinechannel--request_build:
+          parameterType: BOOLEAN
+        pipelinechannel--train-model-Output:
+          parameterType: STRING
+  comp-condition-2:
+    dag:
+      tasks:
+        request-image-build:
+          cachingOptions: {}
+          componentRef:
+            name: comp-request-image-build
+          inputs:
+            parameters:
+              model_version:
+                componentInputParameter: pipelinechannel--register-model-Output
+          retryPolicy:
+            backoffDuration: 30s
+            backoffFactor: 2.0
+            backoffMaxDuration: 3600s
+            maxRetryCount: 2
+          taskInfo:
+            name: request-image-build
+    inputDefinitions:
+      parameters:
+        pipelinechannel--evaluate-model-passed:
+          parameterType: BOOLEAN
+        pipelinechannel--register-model-Output:
+          parameterType: STRING
+        pipelinechannel--request_build:
+          parameterType: BOOLEAN
+  comp-evaluate-model:
+    executorLabel: exec-evaluate-model
+    inputDefinitions:
+      artifacts:
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        test:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        run_id:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        decision:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+        metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+      parameters:
+        passed:
+          parameterType: BOOLEAN
+        summary:
+          parameterType: STRING
+  comp-prepare-features:
+    executorLabel: exec-prepare-features
+    inputDefinitions:
+      parameters:
+        data_md5:
+          parameterType: STRING
+        data_uri:
+          parameterType: STRING
+        extra_data_uri:
+          parameterType: STRING
+        kfp_run_id:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        report:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+        test:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        train:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        validation:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        Output:
+          parameterType: STRING
+  comp-register-model:
+    executorLabel: exec-register-model
+    inputDefinitions:
+      artifacts:
+        decision:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        run_id:
+          parameterType: STRING
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: STRING
+  comp-request-image-build:
+    executorLabel: exec-request-image-build
+    inputDefinitions:
+      parameters:
+        model_version:
+          parameterType: STRING
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: STRING
+  comp-train-model:
+    executorLabel: exec-train-model
+    inputDefinitions:
+      artifacts:
+        train:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        validation:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        context:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        Output:
+          parameterType: STRING
+deploymentSpec:
+  executors:
+    exec-evaluate-model:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - evaluate_model
+        command:
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef evaluate_model(model: Input[Model], test: Input[Dataset], run_id:\
+          \ str, decision: Output[Artifact],\n                   metrics: Output[Metrics])\
+          \ -> NamedTuple(\"Eval\", passed=bool, summary=str):\n    \"\"\"Step C:\
+          \ held-out test metrics, quality gates, comparison with the champion\n \
+          \   on the same test data; everything logged to MLflow.\"\"\"\n    import\
+          \ shutil\n    import tempfile\n    from collections import namedtuple\n\n\
+          \    from churn import steps\n\n    bundle = shutil.copytree(model.path,\
+          \ tempfile.mkdtemp() + \"/bundle\")\n    out = tempfile.mkdtemp()\n    result\
+          \ = steps.evaluate(bundle, test.path, run_id, out)\n    shutil.copy(f\"\
+          {out}/decision.json\", decision.path)\n    for k, v in result[\"test_metrics\"\
+          ].items():\n        metrics.log_metric(f\"test_{k}\", v)\n    summary =\
+          \ (f\"passed={result['passed']} gates={result['gate_reasons'] or 'ok'} \"\
+          \n               f\"comparison={result['comparison_reasons']}\")\n    print(summary)\n\
+          \    return namedtuple(\"Eval\", [\"passed\", \"summary\"])(result[\"passed\"\
+          ], summary)\n\n"
+        image: churn-ml:86cc662eff79
+        resources:
+          cpuLimit: 2.0
+          cpuRequest: 0.25
+          memoryLimit: 1.073741824
+          memoryRequest: 0.536870912
+          resourceCpuLimit: '2'
+          resourceCpuRequest: 250m
+          resourceMemoryLimit: 1Gi
+          resourceMemoryRequest: 512Mi
+    exec-prepare-features:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - prepare_features
+        command:
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef prepare_features(data_uri: str, data_md5: str, extra_data_uri:\
+          \ str, kfp_run_id: str,\n                     train: Output[Dataset], validation:\
+          \ Output[Dataset], test: Output[Dataset],\n                     report:\
+          \ Output[Artifact]) -> str:\n    \"\"\"Step A: fetch the snapshot Airflow\
+          \ validated, verify it is byte-identical,\n    engineer features, Feast\
+          \ historical retrieval + online consistency, split.\"\"\"\n    import json\n\
+          \    import os\n    import shutil\n    import tempfile\n\n    from churn\
+          \ import steps\n    from churn.ingestion import fetch\n\n    work = tempfile.mkdtemp()\n\
+          \    raw = fetch(data_uri, f\"{work}/raw.csv\")\n    if data_md5 and steps.md5_of(raw)\
+          \ != data_md5:\n        raise ValueError(\"fetched data differs from the\
+          \ version Airflow validated\")\n    if extra_data_uri:\n        os.environ[\"\
+          CHURN_EXTRA_DATA\"] = str(fetch(extra_data_uri, f\"{work}/extra.csv\"))\n\
+          \    rep = steps.prepare(raw, f\"{work}/out\", feast_workdir=f\"{work}/feast\"\
+          )\n    for name, art in ((\"train\", train), (\"validation\", validation),\
+          \ (\"test\", test)):\n        shutil.copy(f\"{work}/out/{name}.parquet\"\
+          , art.path)\n        art.metadata.update(rep[\"splits\"][name])\n    with\
+          \ open(report.path, \"w\") as fh:\n        json.dump(rep, fh, indent=2)\n\
+          \    context = {**rep[\"provenance\"], \"kfp_run_id\": kfp_run_id,\n   \
+          \            \"extra_data\": \"simulated\" if extra_data_uri else \"none\"\
+          ,\n               \"run_name\": f\"kfp-{kfp_run_id[:8]}\"}\n    return json.dumps(context)\n\
+          \n"
+        image: churn-ml:86cc662eff79
+        resources:
+          cpuLimit: 2.0
+          cpuRequest: 0.25
+          memoryLimit: 1.610612736
+          memoryRequest: 0.536870912
+          resourceCpuLimit: '2'
+          resourceCpuRequest: 250m
+          resourceMemoryLimit: 1536Mi
+          resourceMemoryRequest: 512Mi
+    exec-register-model:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - register_model
+        command:
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef register_model(run_id: str, decision: Input[Artifact]) -> str:\n\
+          \    \"\"\"Step D (part 1): register the eligible model with status=candidate.\"\
+          \"\"\n    import json\n\n    from churn import steps\n\n    if not run_id:\n\
+          \        raise RuntimeError(\"no MLflow run id: MLFLOW_TRACKING_URI is not\
+          \ set in secret churn-pipeline-env\")\n    version = steps.register(run_id,\
+          \ json.load(open(decision.path)))\n    if not version:\n        raise RuntimeError(\"\
+          registration requested for a model that did not pass\")\n    print(f\"registered\
+          \ churn-classifier version {version} as candidate\")\n    return version\n\
+          \n"
+        image: churn-ml:86cc662eff79
+        resources:
+          cpuLimit: 2.0
+          cpuRequest: 0.25
+          memoryLimit: 1.073741824
+          memoryRequest: 0.536870912
+          resourceCpuLimit: '2'
+          resourceCpuRequest: 250m
+          resourceMemoryLimit: 1Gi
+          resourceMemoryRequest: 512Mi
+    exec-request-image-build:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - request_image_build
+        command:
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef request_image_build(model_version: str) -> str:\n    \"\"\"Step\
+          \ D (part 2): invoke the controlled GitHub Actions image build (no deploy).\"\
+          \"\"\n    from churn.cicd import request_image_build as dispatch\n\n   \
+          \ result = dispatch(model_version)\n    print(result)\n    return result\n\
+          \n"
+        image: churn-ml:86cc662eff79
+        resources:
+          cpuLimit: 2.0
+          cpuRequest: 0.25
+          memoryLimit: 1.073741824
+          memoryRequest: 0.536870912
+          resourceCpuLimit: '2'
+          resourceCpuRequest: 250m
+          resourceMemoryLimit: 1Gi
+          resourceMemoryRequest: 512Mi
+    exec-train-model:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train_model
+        command:
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train_model(train: Input[Dataset], validation: Input[Dataset],\
+          \ context: str, model: Output[Model]) -> str:\n    \"\"\"Step B: grid search\
+          \ (one MLflow run per candidate), best model bundle out.\"\"\"\n    import\
+          \ json\n\n    from churn import steps\n\n    result = steps.train(train.path,\
+          \ validation.path, model.path, json.loads(context))\n    model.metadata.update({\"\
+          model_type\": result[\"model_type\"], **result[\"val_metrics\"]})\n    return\
+          \ result[\"run_id\"]\n\n"
+        image: churn-ml:86cc662eff79
+        resources:
+          cpuLimit: 2.0
+          cpuRequest: 0.25
+          memoryLimit: 1.610612736
+          memoryRequest: 0.536870912
+          resourceCpuLimit: '2'
+          resourceCpuRequest: 250m
+          resourceMemoryLimit: 1536Mi
+          resourceMemoryRequest: 512Mi
+pipelineInfo:
+  description: 'Churn: features -> train/tune -> evaluate -> register -> build'
+  name: churn-training
+root:
+  dag:
+    tasks:
+      condition-1:
+        componentRef:
+          name: comp-condition-1
+        dependentTasks:
+        - evaluate-model
+        - train-model
+        inputs:
+          artifacts:
+            pipelinechannel--evaluate-model-decision:
+              taskOutputArtifact:
+                outputArtifactKey: decision
+                producerTask: evaluate-model
+          parameters:
+            pipelinechannel--evaluate-model-passed:
+              taskOutputParameter:
+                outputParameterKey: passed
+                producerTask: evaluate-model
+            pipelinechannel--request_build:
+              componentInputParameter: request_build
+            pipelinechannel--train-model-Output:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: train-model
+        taskInfo:
+          name: quality-gate-passed
+        triggerPolicy:
+          condition: inputs.parameter_values['pipelinechannel--evaluate-model-passed']
+            == true
+      evaluate-model:
+        cachingOptions: {}
+        componentRef:
+          name: comp-evaluate-model
+        dependentTasks:
+        - prepare-features
+        - train-model
+        inputs:
+          artifacts:
+            model:
+              taskOutputArtifact:
+                outputArtifactKey: model
+                producerTask: train-model
+            test:
+              taskOutputArtifact:
+                outputArtifactKey: test
+                producerTask: prepare-features
+          parameters:
+            run_id:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: train-model
+        retryPolicy:
+          backoffDuration: 30s
+          backoffFactor: 2.0
+          backoffMaxDuration: 3600s
+          maxRetryCount: 1
+        taskInfo:
+          name: evaluate-model
+      prepare-features:
+        cachingOptions: {}
+        componentRef:
+          name: comp-prepare-features
+        inputs:
+          parameters:
+            data_md5:
+              componentInputParameter: data_md5
+            data_uri:
+              componentInputParameter: data_uri
+            extra_data_uri:
+              componentInputParameter: extra_data_uri
+            kfp_run_id:
+              runtimeValue:
+                constant: '{{$.pipeline_job_uuid}}'
+        retryPolicy:
+          backoffDuration: 30s
+          backoffFactor: 2.0
+          backoffMaxDuration: 3600s
+          maxRetryCount: 1
+        taskInfo:
+          name: prepare-features
+      train-model:
+        cachingOptions: {}
+        componentRef:
+          name: comp-train-model
+        dependentTasks:
+        - prepare-features
+        inputs:
+          artifacts:
+            train:
+              taskOutputArtifact:
+                outputArtifactKey: train
+                producerTask: prepare-features
+            validation:
+              taskOutputArtifact:
+                outputArtifactKey: validation
+                producerTask: prepare-features
+          parameters:
+            context:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: prepare-features
+        taskInfo:
+          name: train-model
+  inputDefinitions:
+    parameters:
+      data_md5:
+        defaultValue: ''
+        isOptional: true
+        parameterType: STRING
+      data_uri:
+        parameterType: STRING
+      extra_data_uri:
+        defaultValue: ''
+        isOptional: true
+        parameterType: STRING
+      request_build:
+        defaultValue: true
+        isOptional: true
+        parameterType: BOOLEAN
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.18.1
+---
+platforms:
+  kubernetes:
+    deploymentSpec:
+      executors:
+        exec-evaluate-model:
+          secretAsEnv:
+          - keyToEnv:
+            - envVar: MLFLOW_TRACKING_URI
+              secretKey: MLFLOW_TRACKING_URI
+            - envVar: MLFLOW_TRACKING_USERNAME
+              secretKey: MLFLOW_TRACKING_USERNAME
+            - envVar: MLFLOW_TRACKING_PASSWORD
+              secretKey: MLFLOW_TRACKING_PASSWORD
+            - envVar: AWS_ACCESS_KEY_ID
+              secretKey: AWS_ACCESS_KEY_ID
+            - envVar: AWS_SECRET_ACCESS_KEY
+              secretKey: AWS_SECRET_ACCESS_KEY
+            - envVar: S3_ENDPOINT_URL
+              secretKey: S3_ENDPOINT_URL
+            - envVar: GITHUB_REPOSITORY
+              secretKey: GITHUB_REPOSITORY
+            - envVar: GITHUB_DISPATCH_TOKEN
+              secretKey: GITHUB_DISPATCH_TOKEN
+            optional: true
+            secretName: churn-pipeline-env
+            secretNameParameter:
+              runtimeValue:
+                constant: churn-pipeline-env
+        exec-prepare-features:
+          secretAsEnv:
+          - keyToEnv:
+            - envVar: MLFLOW_TRACKING_URI
+              secretKey: MLFLOW_TRACKING_URI
+            - envVar: MLFLOW_TRACKING_USERNAME
+              secretKey: MLFLOW_TRACKING_USERNAME
+            - envVar: MLFLOW_TRACKING_PASSWORD
+              secretKey: MLFLOW_TRACKING_PASSWORD
+            - envVar: AWS_ACCESS_KEY_ID
+              secretKey: AWS_ACCESS_KEY_ID
+            - envVar: AWS_SECRET_ACCESS_KEY
+              secretKey: AWS_SECRET_ACCESS_KEY
+            - envVar: S3_ENDPOINT_URL
+              secretKey: S3_ENDPOINT_URL
+            - envVar: GITHUB_REPOSITORY
+              secretKey: GITHUB_REPOSITORY
+            - envVar: GITHUB_DISPATCH_TOKEN
+              secretKey: GITHUB_DISPATCH_TOKEN
+            optional: true
+            secretName: churn-pipeline-env
+            secretNameParameter:
+              runtimeValue:
+                constant: churn-pipeline-env
+        exec-register-model:
+          secretAsEnv:
+          - keyToEnv:
+            - envVar: MLFLOW_TRACKING_URI
+              secretKey: MLFLOW_TRACKING_URI
+            - envVar: MLFLOW_TRACKING_USERNAME
+              secretKey: MLFLOW_TRACKING_USERNAME
+            - envVar: MLFLOW_TRACKING_PASSWORD
+              secretKey: MLFLOW_TRACKING_PASSWORD
+            - envVar: AWS_ACCESS_KEY_ID
+              secretKey: AWS_ACCESS_KEY_ID
+            - envVar: AWS_SECRET_ACCESS_KEY
+              secretKey: AWS_SECRET_ACCESS_KEY
+            - envVar: S3_ENDPOINT_URL
+              secretKey: S3_ENDPOINT_URL
+            - envVar: GITHUB_REPOSITORY
+              secretKey: GITHUB_REPOSITORY
+            - envVar: GITHUB_DISPATCH_TOKEN
+              secretKey: GITHUB_DISPATCH_TOKEN
+            optional: true
+            secretName: churn-pipeline-env
+            secretNameParameter:
+              runtimeValue:
+                constant: churn-pipeline-env
+        exec-request-image-build:
+          secretAsEnv:
+          - keyToEnv:
+            - envVar: MLFLOW_TRACKING_URI
+              secretKey: MLFLOW_TRACKING_URI
+            - envVar: MLFLOW_TRACKING_USERNAME
+              secretKey: MLFLOW_TRACKING_USERNAME
+            - envVar: MLFLOW_TRACKING_PASSWORD
+              secretKey: MLFLOW_TRACKING_PASSWORD
+            - envVar: AWS_ACCESS_KEY_ID
+              secretKey: AWS_ACCESS_KEY_ID
+            - envVar: AWS_SECRET_ACCESS_KEY
+              secretKey: AWS_SECRET_ACCESS_KEY
+            - envVar: S3_ENDPOINT_URL
+              secretKey: S3_ENDPOINT_URL
+            - envVar: GITHUB_REPOSITORY
+              secretKey: GITHUB_REPOSITORY
+            - envVar: GITHUB_DISPATCH_TOKEN
+              secretKey: GITHUB_DISPATCH_TOKEN
+            optional: true
+            secretName: churn-pipeline-env
+            secretNameParameter:
+              runtimeValue:
+                constant: churn-pipeline-env
+        exec-train-model:
+          secretAsEnv:
+          - keyToEnv:
+            - envVar: MLFLOW_TRACKING_URI
+              secretKey: MLFLOW_TRACKING_URI
+            - envVar: MLFLOW_TRACKING_USERNAME
+              secretKey: MLFLOW_TRACKING_USERNAME
+            - envVar: MLFLOW_TRACKING_PASSWORD
+              secretKey: MLFLOW_TRACKING_PASSWORD
+            - envVar: AWS_ACCESS_KEY_ID
+              secretKey: AWS_ACCESS_KEY_ID
+            - envVar: AWS_SECRET_ACCESS_KEY
+              secretKey: AWS_SECRET_ACCESS_KEY
+            - envVar: S3_ENDPOINT_URL
+              secretKey: S3_ENDPOINT_URL
+            - envVar: GITHUB_REPOSITORY
+              secretKey: GITHUB_REPOSITORY
+            - envVar: GITHUB_DISPATCH_TOKEN
+              secretKey: GITHUB_DISPATCH_TOKEN
+            optional: true
+            secretName: churn-pipeline-env
+            secretNameParameter:
+              runtimeValue:
+                constant: churn-pipeline-env

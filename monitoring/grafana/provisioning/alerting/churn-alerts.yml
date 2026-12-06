@@ -1,0 +1,59 @@
+# Grafana-managed alert rules (Alerting > Alert rules > churn).
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: churn-api
+    folder: churn
+    interval: 30s
+    rules:
+      - uid: churn-high-error-rate
+        title: Churn API error rate above 20%
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: More than 20% of /predict requests return 4xx/5xx over 2 minutes.
+          description: 4xx means invalid client data (check data-quality failures panel); 5xx means a server fault (check API logs by request_id).
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum(rate(churn_http_requests_total{endpoint="/predict",status=~"4..|5.."}[2m]))
+                / clamp_min(sum(rate(churn_http_requests_total{endpoint="/predict"}[2m])), 1e-9)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0.2]}
+      - uid: churn-input-drift
+        title: Churn input drift detected
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: PSI above threshold on at least one feature with enough recent samples.
+          description: Check the PSI-by-feature panel; churn_monitoring DAG triggers retraining (24h cooldown).
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model: {refId: A, instant: true, expr: max(churn_drift_detected)}
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0.5]}
