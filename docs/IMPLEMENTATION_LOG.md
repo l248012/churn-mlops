@@ -116,3 +116,14 @@ unless explicitly labelled.
   fixed release, needs write access to the local cache dir) is ignored for `dev.txt` only.
 - Second run `47628436735` failed tests: `ModuleNotFoundError: serving` because CI runs `pytest` (not
   `python -m pytest`); fixed with `pythonpath = src .`.
+- Third run `47628810574` (PR #1): quality ✓ and image ✓ (sample-model image built, smoke test passed, Trivy 0
+  fixable HIGH/CRITICAL).
+
+## 12. Monitoring verification (dev-local model, simulated traffic)
+- `scripts/simulate.py traffic --n 250 --feedback 0.5` → max PSI 0.025, no drift.
+  `--n 400 --drift` → max PSI 0.549, drifted: avg_monthly_spend, contract, monthly_charges, tenure; feedback
+  F1 0.593 / ROC-AUC 0.809 on 319 simulated labels.
+- Alerts fired: Prometheus `ChurnInputDrift` (activeAt 08:38:03Z) and Grafana "Churn input drift detected"
+  Alerting (08:39:10Z). Evidence: `docs/evidence/2026-12-06_*`.
+- Finding: `ChurnApiHighLatency` went pending — p95 /predict 675 ms vs p50 40 ms because PSI was recomputed inside
+  `/predict`. Fix: drift gauges are now refreshed in the `/metrics` handler (each scrape), off the request path.

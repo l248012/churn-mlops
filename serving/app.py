@@ -173,8 +173,6 @@ def create_app(model_dir: str | None = None, params: dict | None = None) -> Flas
                 PREDICTIONS.labels(bundle.version, str(label).lower()).inc()
                 results.append({"prediction_id": pid, "customer_id": rec.get("customer_id"),
                                 "churn_probability": round(float(p), 4), "churn": label})
-        if len(state.recent) % 50 < len(records):  # refresh drift gauges periodically
-            update_drift()
         return jsonify({"model_version": bundle.version, "predictions": results})
 
     @app.post("/feedback")
@@ -210,6 +208,9 @@ def create_app(model_dir: str | None = None, params: dict | None = None) -> Flas
 
     @app.get("/metrics")
     def metrics():
+        # Drift is recomputed here (every Prometheus scrape, ~15 s) instead of inside /predict:
+        # measured p95 /predict was 675 ms when PSI ran in the request path (p50 40 ms).
+        update_drift()
         return generate_latest(), 200, {"Content-Type": CONTENT_TYPE_LATEST}
 
     return app
