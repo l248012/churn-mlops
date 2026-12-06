@@ -34,9 +34,16 @@ CI values in GitHub repository secrets/variables, cluster values in the `kubeflo
 | `MLFLOW_EXPERIMENT_NAME` | pipeline | default `churn-training` |
 | `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Airflow, KFP pods | S3-compatible storage (DagsHub); separate from real AWS credentials |
 | `STAGING_S3_PREFIX` | Airflow validate | where the validated snapshot is handed to KFP (optional) |
-| `CHURN_EXTRA_DATA` | pipeline | path of an extra labelled (simulated) batch to append |
+| `CHURN_EXTRA_DATA`, `CHURN_EXTRA_DATA_URI` | pipeline | local path / source URI of an extra labelled (simulated) batch; URI + md5 are logged to MLflow |
+| `API_IMAGE` | Compose | API image to run (an approved release image, e.g. `churn-api:v2-<digest12>`) |
+| `MLFLOW_DISABLE_AGENT_HINT` | MLflow client | silences an MLflow 3 log hint (`1`) |
 | `GITHUB_REPOSITORY`, `GITHUB_DISPATCH_TOKEN` | KFP register/build step | fine-grained token: this repo only, Actions read/write |
 | `GIT_SHA` | images | code version recorded in every run (build arg) |
+
+## GitHub Actions secrets (repository)
+`MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD` — used only by
+`build-model-image.yml` to fetch the registered bundle and record the image digest. GHCR push uses the
+workflow's own `GITHUB_TOKEN` (`packages: write` on that job only).
 
 ## Files
 | Path | Content |

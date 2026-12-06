@@ -4,8 +4,10 @@ Individual (solo) course project by Muhammad Talha (24L-8012). Predicts whether 
 (IBM Telco Customer Churn, Apache-2.0) and wraps the model in a reproducible, automated, tested, deployed and
 monitored system.
 
-> Status: work in progress. See [docs/ACCEPTANCE_CHECKLIST.md](docs/ACCEPTANCE_CHECKLIST.md) for what is
-> verified, implemented, blocked or pending, with evidence and run IDs.
+> Status: the local workflow (data → Airflow → Kubeflow → MLflow registry → release image → approval →
+> Kubernetes deploy/rollback → monitoring → retraining) is implemented and verified. **AWS deployment and BentoML
+> are not done yet.** Results and limitations: [REPORT.md](REPORT.md); evidence per rubric item:
+> [docs/ACCEPTANCE_CHECKLIST.md](docs/ACCEPTANCE_CHECKLIST.md).
 
 ## What is where
 | Path | Purpose |
@@ -21,6 +23,7 @@ monitored system.
 | `monitoring/` | Prometheus config + alert rules, Grafana datasource/dashboard/alert rules |
 | `.github/workflows/` | CI (lint, security scans, tests, image smoke test + Trivy) and release workflows |
 | `scripts/` | setup, image build, model fetch, promotion, simulation, smoke test |
+| `REPORT.md` | final report: results, model choice, fairness, risks, security, limitations |
 | `docs/` | [architecture](docs/ARCHITECTURE.md), [configuration](docs/CONFIGURATION.md), [deployment](docs/DEPLOYMENT.md), [monitoring](docs/MONITORING.md), [implementation log](docs/IMPLEMENTATION_LOG.md) |
 
 ## Prerequisites
@@ -66,6 +69,25 @@ curl -s 127.0.0.1:5001/health
 curl -s -X POST 127.0.0.1:5001/predict -H "X-API-Key: $API_KEY" -H 'Content-Type: application/json' \
      -d @docs/examples/predict_request.json
 ```
+Response (real output, model v2):
+```json
+{"model_version":"2","predictions":[
+  {"churn":true,"churn_probability":0.8779,"customer_id":"DEMO-001","prediction_id":"547652dc98ad420499920aa0c4ad55c9"},
+  {"churn":false,"churn_probability":0.0285,"customer_id":"DEMO-002","prediction_id":"85e0db6b9d3c4e34827fee2c49fb6fa5"}]}
+```
+Errors: `401` missing/wrong API key, `400` body is not JSON, `422` invalid field values (message names the field),
+`413` more than 100 records or body over 256 KB. Send a ground-truth label later with
+`POST /feedback {"prediction_id": "...", "churn": 1}`.
+
+## Release, approval, deploy and rollback
+```bash
+python scripts/promote.py show                                   # versions, statuses, digests, champion
+python scripts/promote.py approve --version N --reason "why"     # human decision (needs a built image)
+scripts/deploy_release.sh N sha256:<digest-recorded-for-N>       # gate -> rolling update -> mark deployed
+scripts/deploy_release.sh M sha256:<digest-of-M>                 # rollback = deploy the previous version
+```
+Details: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Simulated traffic/drift/feedback for monitoring demos:
+`python scripts/simulate.py --help`.
 
 ## Cleanup
 ```bash

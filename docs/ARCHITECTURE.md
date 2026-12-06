@@ -94,11 +94,11 @@ sequenceDiagram
 | Data versions | DVC (DagsHub remote) | large files outside Git, recoverable by commit |
 | Serving | Flask + Gunicorn, model baked into image | immutable image per approved model; rollback = previous digest |
 | Orchestrated serving demo | minikube Deployment/Service | probes, replicas, self-healing, rolling updates |
-| Cloud serving | EC2 + ECR + CloudWatch | smallest practical AWS footprint |
+| Cloud serving (planned, not yet deployed) | EC2 + ECR + CloudWatch | smallest practical AWS footprint |
 
 ## Key design decisions
 - **Python 3.12 everywhere** (local, KFP pods, API, Airflow) so serialized models load identically.
-- **Seeded hash split on `customer_id`**: deterministic and stable when new rows are appended, so the
+- **Seeded hash split on `customer_id`** (simulated copies `SIM-<id>` hash their source id): deterministic and stable when new rows are appended, so the
   champion and a candidate can be compared on the same held-out customers without leakage.
 - **Airflow → KFP access through the Kubernetes API proxy** with a ServiceAccount restricted to
   `get`/`create` on the `ml-pipeline` service proxy: authenticated, auditable, nothing published on a host port.
@@ -108,3 +108,35 @@ sequenceDiagram
   account's plan for private repositories).
 - **Training-serving consistency**: `churn.features.engineer()` populates Feast and runs in the API; learned
   transforms (scaling, one-hot) are inside the serialized sklearn Pipeline. Tests compare offline vs online values.
+
+## Feature catalogue (Feast feature service `churn_model_v1`)
+Entity `customer` (join key `customer_id`, string). Owner: data/ML engineering (the student). Source: the
+validated IBM snapshot (+ optional simulated batch), written to `data/customer_features.parquet` by
+`churn.feature_store.write_offline_source()`. Freshness: TTL 90 days; event timestamps are constructed.
+
+| Feature | Type | Transformation |
+|---|---|---|
+| `tenure` | Int64 | raw (months) |
+| `monthly_charges`, `total_charges` | Float64 | raw; blank `TotalCharges` (tenure 0) → 0 |
+| `avg_monthly_spend` | Float64 | `total_charges / max(tenure, 1)` |
+| `num_services` | Int64 | count of subscribed services (+1 for any internet service) |
+| `contract`, `internet_service`, `payment_method`, `paperless_billing`, `phone_service`, `multiple_lines`, `online_security`, `online_backup`, `device_protection`, `tech_support`, `streaming_tv`, `streaming_movies` | String | raw categories |
+
+Not features: `customer_id`, the label, and the demographic columns (`gender`, `senior_citizen`, `partner`,
+`dependents`, used only for fairness slices).
+
+**Storage choice.** Development: file (Parquet) offline store + SQLite online store, no extra services. Production
+would use a managed offline store (e.g. S3/Parquet with a warehouse) and a networked online store (e.g. Redis or
+DynamoDB) so several API replicas share it. **Online retrieval at inference** is demonstrated (materialize → online
+query, checked against offline values) but not used by `/predict`: the API receives the customer's current
+attributes in the request, and the same `engineer()` code builds the features, so there is no extra lookup and no
+training-serving skew.
+
+## Development vs production configuration
+| | Development | Release |
+|---|---|---|
+| Model in image | `scripts/fetch_model.py --from-dir` → `model_version=dev-local` | exact registry version (`--version N --require-status candidate,approved`) |
+| Image | local tag | `ghcr.io/l248012/churn-api@sha256:…` recorded on the model version |
+| Settings | `.env` (git-ignored) | GitHub secrets / k8s Secrets; same image, only environment differs |
+The release image was built and smoke-tested on GitHub's runners (a different machine) and then run unchanged in
+Compose and Kubernetes locally.

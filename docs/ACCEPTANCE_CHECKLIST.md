@@ -3,7 +3,7 @@
 Status legend: **verified** = executed with evidence recorded; **implemented** = code/config exists, not yet
 demonstrated end-to-end; **blocked** = waiting on an external dependency; **pending** = not started.
 Evidence paths are relative to the repo; run ids are real identifiers from executions.
-Last updated: 2026-12-06.
+Last updated: 2026-12-06 (local stage complete; AWS and BentoML pending).
 
 | # | Rubric area (marks) | Item | Status | Evidence |
 |---|---|---|---|---|
@@ -14,14 +14,15 @@ Last updated: 2026-12-06.
 | 1 | | Serialization/loading, shared prediction | verified | `src/churn/predict.py`; `tests/test_model.py` |
 | 1 | | Monitoring code (PSI drift, feedback metrics) | verified | `src/churn/monitoring.py`; `tests/test_model.py::test_drift_detection` |
 | 2 | Git/DVC/DagsHub (9) | GitHub repo, meaningful commits | verified | https://github.com/l248012/churn-mlops (private) |
-| 2 | | Feature branch + PR | verified | PR #1 merged (`68e9ec7`); follow-up branch `feat/release-retraining` (PR #2) |
+| 2 | | Feature branch + PR | verified | PR #1 (`68e9ec7`), PR #2 (`b998baa`) merged; `feat/finalize-local` (PR #3) |
 | 2 | | DVC tracking | verified | `data/raw/telco_churn.csv.dvc` (md5 3b0bfab2…) |
 | 2 | | DVC remote on DagsHub | verified | remote `origin` (s3://dvc @ dagshub.com/l248012/churn-mlops.s3); push, then pull into empty cache → raw sha256 matches the pin |
 | 2 | | Code+data version recovery in separate worktree | verified | `docs/evidence/2026-12-06_dvc_version_recovery.txt` (batch v1 `4de3d14` recovered from remote into isolated cache, md5 match) |
 | 2 | | `.dvc` merge-conflict handling | verified | `docs/evidence/2026-12-06_dvc_merge_conflict.txt` (conflict reproduced, resolved with `--theirs` + `dvc checkout`, merge `c71d5dd` on local demo branches) |
 | 3 | MLflow (9) | Multiple runs, params, metrics, plots, duration, Git SHA, data md5 (+ retraining batch md5/URI), feature version | verified on DagsHub | runs `ac9250b6…`, `50641de0…`, `16f3cd48…`, `324f8959…`, `5a4f16ee…` (nested trial runs per grid point) |
 | 3 | | Registry statuses candidate/approved/rejected/deployed + champion/previous_champion aliases | verified on DagsHub | v1 approved→deployed→previous, v2 deployed CHAMPION, v3/v4 rejected with reasons: `docs/evidence/2026-12-06_release_gate_and_promotion.txt` |
-| 3 | | Model selection rationale | pending | REPORT.md (to write) |
+| 3 | | Model comparison and selection rationale | verified | 7 trials in MLflow run `50641de0…`; REPORT.md §3 |
+| 3 | | Evaluation consistency and leakage check | verified | `docs/evidence/2026-12-06_auc_difference_and_leakage.txt`; leakage in simulated batch fixed (`b2a2cc1`) and re-verified (KFP `b7b2652b…`) |
 | 4 | Feast (6) | Entity, source, feature view, feature service, yaml | verified | `feature_store/feature_repo/` |
 | 4 | | Historical retrieval for training | verified | `steps.prepare`; KFP run 2b5eafa8 prepare-features pod |
 | 4 | | Materialize + online query, consistency | verified | `tests/test_feature_store.py`; 0 mismatches in KFP run |
@@ -35,7 +36,7 @@ Last updated: 2026-12-06.
 | 5 | | KFP failure propagates to Airflow | verified | DAG run `manual-failure-path-3` → KFP `bd0eb827-f0c8-4e59-9004-7c9599859e81` |
 | 5 | | Scheduled execution | verified | scheduler-created `scheduled__2026-12-06T00:00:00+00:00` (first attempt failed on a since-fixed bug; cleared and re-executed) → KFP `8bbb8101…` → v4 |
 | 5 | | KFP task-level retry | verified | root cause: bundled Argo default `OnError`; with `policy=OnFailure` run `bedd12ff…` made 3 attempts |
-| 6 | Tests/CI/CD/scanning (12) | Unit/data/model/API/integration/regression/feature/promotion-gate tests | verified | 62 tests (`pytest`), CI on every push/PR |
+| 6 | Tests/CI/CD/scanning (12) | Unit/data/model/API/integration/regression/feature/promotion-gate/leakage tests | verified | 63 tests (`pytest`), CI on every push/PR |
 | 6 | | GitHub Actions lint/bandit/pip-audit/pytest/compile/image smoke/Trivy | verified | PR #1 run `47628810574` (quality ✓, image ✓) |
 | 6 | | Failed gate blocks later stages | verified | run `47628112921`: pip-audit failed → image job skipped; run `47628436735`: tests failed → image skipped |
 | 7 | Docker/Flask/BentoML (10) | Flask endpoints, validation, auth, metrics | verified | `serving/app.py`; `tests/test_api.py`; Compose curl checks |
@@ -51,5 +52,6 @@ Last updated: 2026-12-06.
 | 10 | | Loop protection | verified | monitoring run 15:37: drift still 1 → `trigger=False (cooldown active)` |
 | 10 | | Rejected candidate keeps champion | verified | automatic: corrupted-label batch → KFP `7b02569d…` rejected (ROC-AUC 0.748 < 0.75), not registered; human: v3, v4 rejected; champion v2 still serving |
 | 10 | | Approval, deploy, rollback; gate bypass refused | verified | unapproved, rejected, mismatched and forged digests refused; v1→v2 promote, rollback to v1, re-promote v2: `docs/evidence/2026-12-06_release_gate_and_promotion.txt` |
-| 11 | Security/ethics (2) | Secrets handling, least privilege, safe logs, licensing, fairness, risks | in progress | `.gitignore`, `.env.example`, RBAC, API key; report pending |
-| 12 | Docs/demo (10) | README, diagrams, report, contribution statement | pending | |
+| 11 | Security/ethics (2) | Secrets handling, least privilege, safe logs, input limits, licensing, scanning | verified (local) | REPORT.md §8 (implemented measures and limitations); AWS IAM pending |
+| 11 | | Fairness, explainability, ≥3 risks | verified | REPORT.md §3, §7, §9 (subgroup recall/F1, feature importances, 5 risks) |
+| 12 | Docs/demo (10) | README, diagrams, report, contribution statement | done for local scope | README, REPORT.md, docs/ARCHITECTURE.md (system + sequence diagrams); AWS/BentoML sections pending; live demo/viva pending |
