@@ -47,6 +47,10 @@ def provenance(raw_csv=None) -> dict:
            "feature_service": fstore.FEATURE_SERVICE}
     if raw_csv:
         out["data_md5"] = md5_of(raw_csv)
+    extra = os.environ.get("CHURN_EXTRA_DATA")
+    if extra and Path(extra).exists():  # retraining batch appended by load_dataset()
+        out["extra_data_md5"] = md5_of(extra)
+        out["extra_data_uri"] = os.environ.get("CHURN_EXTRA_DATA_URI", "")
     return out
 
 

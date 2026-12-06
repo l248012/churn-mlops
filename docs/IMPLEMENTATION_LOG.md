@@ -136,3 +136,71 @@ unless explicitly labelled.
   attempt never restarted the container; gunicorn handles SIGQUIT, which ends the process.
 - Limitations: single-node cluster (no node-failure tolerance); ClusterIP Service only (port-forward for host
   access pins to one pod); no HPA (manual scaling is what the rubric requires).
+
+## 14. DagsHub integration (2026-12-06)
+- Credentials checked without printing values (DagsHub API 200 for user and repo; GitHub token 200 for the repo).
+  `.env`, `.dvc/config.local` and `secrets/` are git-ignored; no tracked file matches env/secret/token/credential.
+- DVC: `scripts/setup_dagshub.sh` → remote `origin`; `dvc push`; deleted the local cache and workspace file;
+  `dvc pull` restored the raw CSV with the pinned sha256.
+- **MLflow 3 vs DagsHub**: `log_model` works (returns `models:/m-…`), but `register_model("runs:/<id>/model")`
+  fails with "Unable to find a logged_model with artifact_path model". Registering the logged-model URI works,
+  as do version tags, aliases and `load_model("models:/<name>@champion")`. `registry.log_bundle` now stores
+  the URI as run tag `logged_model_uri` and `register()` uses it; `run_id` is also stored as a version tag.
+- First end-to-end run `e2e-dagshub-1` → KFP `43ea2063-4b9e-48cf-874c-10c3290651d6`: prepare, train
+  (MLflow run `ac9250b6…`, val ROC-AUC 0.8297), evaluate (test ROC-AUC 0.8473, F1 0.627, gates pass, no
+  champion yet), register → **churn-classifier v1 = candidate**. Image-build dispatch: HTTP 404 three times
+  (GitHub dispatches only workflows present on the default branch) → DAG failed correctly. PR #1 merged
+  (`68e9ec7`) so the workflow exists on `main`.
+- Registry fetch: `fetch_model.py --version 1 --require-status candidate,approved` OK; `--require-status approved`
+  refused ("has status 'candidate'").
+
+## 15. DVC recovery and conflict
+- Simulated labelled batch tracked as v1 (`4de3d14`, 1500 rows) and v2 (`44cdaeb`, 3000 rows).
+- Recovery in `.worktrees/recover-v1` with an isolated empty cache: first attempt failed because plain
+  `dvc push` uploads only the checked-out version; `dvc push --all-commits` fixed it; v1 recovered with matching
+  md5. Evidence: `docs/evidence/2026-12-06_dvc_version_recovery.txt`.
+- Conflict: two local demo branches changed the batch; `git merge` conflicted in the `.dvc` file; resolved by
+  choosing B (`git checkout --theirs` + `dvc checkout`, verified md5). Evidence: `..._dvc_merge_conflict.txt`.
+
+## 16. Release gate
+- `promote.py check|deployed` share `deploy_gate()`: refuses status ≠ approved/deployed and any digest different
+  from the one the build workflow recorded (tests: `tests/test_promotion_gate.py`, 10 cases).
+- Limitation: anyone with write access to the DagsHub registry could set the `status` tag directly; the gate
+  relies on registry access control (single maintainer) plus the audit tags `approved_by`/`approved_at`.
+
+## 17. Full workflow on DagsHub (2026-12-06, after GitHub secrets + read:packages)
+- Config check without values: repo secrets MLFLOW_TRACKING_{URI,USERNAME,PASSWORD} exist; gh token has
+  `read:packages`.
+- **End-to-end, one trigger**: DAG `e2e-dagshub-2` → KFP `36d22164-c4ce-4454-b241-3002a30f74bc` (prepare,
+  train, evaluate, register, request-image-build all SUCCEEDED) → MLflow run `50641de0…` → **v2 candidate**
+  (test ROC-AUC 0.8473, F1 0.627) → build run `47663299624` (CI ✓, smoke ✓, Trivy ✓) →
+  `ghcr.io/l248012/churn-api@sha256:437cd2e1…` recorded on v2. v1 built manually (run `47662864996`).
+- **Gate (live, DagsHub registry)**: unapproved v1 + own digest → refused; approved v1 + v2's digest → refused;
+  forged digest → refused; approve without reason → refused; rejected v3 + own digest → refused; approve a
+  rejected version → refused. Evidence: `docs/evidence/2026-12-06_release_gate_and_promotion.txt`.
+- **Approve/deploy/rollback** (approve commands run by the assistant at the student's instruction; registry
+  records the OS user): v1 deployed → v2 approved+deployed (champion v2, previous v1) → rollback to v1 →
+  re-promote v2. `/model-info` from the pods verified the served version each time.
+- **Finding — downtime during rollout**: a 120 s in-cluster probe saw 1–2 failed requests per rollout. Causes:
+  (a) `k8s_deploy.sh` applied the manifest (image `churn-api:local`) and then `set image` → two rollouts per
+  deploy; (b) terminating pods stayed in Service endpoints while gunicorn exited. Fixes: render the image into
+  one `apply`; `preStop: sleep 5` + `terminationGracePeriodSeconds: 30`. After the fix: 240/240 OK on rollback
+  and on a re-promotion (the one run with 2 failures was terminating pods created before the fix).
+- Kubernetes demo repeated on approved v2 (`docs/evidence/2026-12-06_k8s_demo_approved_v2.txt`): Service split
+  12/8 over 2 pods, scale 2→3→2, deleted pod replaced, SIGQUIT'd container restarted.
+- **Monitoring on v2** (Compose API on the same digest): baseline PSI 0.066 → drifted PSI 0.553 (4 features);
+  feedback F1 0.478 on 329 simulated labels; 80+150 malformed requests → `ChurnApiHighErrorRate` and
+  `ChurnInputDrift` firing in Prometheus, both Grafana rules Alerting (`docs/evidence/2026-12-06_*_v2.json`).
+  The latency alert did not fire (PSI now computed on scrape).
+- **Drift-triggered retraining**: `churn_monitoring` 15:22 `drift=1.0 … -> trigger=True` → `churn_training`
+  (reason=condition, extra batch `s3://churn-mlops/feedback/simulated_batch_44cdaeb.csv` = DVC batch v2) →
+  KFP `97bfdb18-445f-4e0a-8273-c237f43c03ca`, 10,043 rows → v3; on the same test split v3 ROC-AUC 0.830 /
+  F1 0.608 vs champion v2 0.812 / 0.562 → passed non-regression; build `47667014857`. Next monitoring run
+  15:37: `trigger=False (cooldown active)`.
+- Finding: run `16f3cd48` recorded only the base data md5. Fix: provenance now logs `extra_data_md5` and
+  `extra_data_uri` (component image `churn-ml:278b12905323`); verified on run `43321376…`.
+- **Scheduled retraining**: scheduler-created `scheduled__2026-12-06T00:00:00+00:00` (cleared, re-executed)
+  → KFP `8bbb8101-a65f-4e86-99af-c680e9f275e3` → v4 (identical metrics to v2), build `47667527343`.
+- **Rejections**: automatic — corrupted-label batch (60 % flipped, SIMULATED) → KFP `7b02569d…`: ROC-AUC 0.748
+  < 0.75 → `rejected`, not registered, no build. Human — v4 (no benefit over champion), v3 (trained partly on
+  simulated rows). Champion v2 kept serving throughout.

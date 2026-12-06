@@ -25,6 +25,7 @@ spec:
       labels: {app: churn-api}
     spec:
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
       securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: api
@@ -39,6 +40,11 @@ spec:
           resources:
             requests: {cpu: 100m, memory: 192Mi}
             limits: {cpu: "1", memory: 384Mi}
+          # drain: keep serving for 5 s after the pod is marked terminating, so the Service stops
+          # routing to it before gunicorn exits (without this, 1-2 of 240 requests failed per rollout)
+          lifecycle:
+            preStop:
+              sleep: {seconds: 5}
           # readiness: only receive traffic once the model is loaded
           readinessProbe:
             httpGet: {path: /health, port: http}

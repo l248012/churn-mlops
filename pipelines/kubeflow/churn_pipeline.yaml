@@ -237,7 +237,7 @@ deploymentSpec:
           \n               f\"comparison={result['comparison_reasons']}\")\n    print(summary)\n\
           \    return namedtuple(\"Eval\", [\"passed\", \"summary\"])(result[\"passed\"\
           ], summary)\n\n"
-        image: churn-ml:6069b65193eb
+        image: churn-ml:278b12905323
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -278,16 +278,17 @@ deploymentSpec:
           \ != data_md5:\n        raise ValueError(\"fetched data differs from the\
           \ version Airflow validated\")\n    if extra_data_uri:\n        os.environ[\"\
           CHURN_EXTRA_DATA\"] = str(fetch(extra_data_uri, f\"{work}/extra.csv\"))\n\
-          \    rep = steps.prepare(raw, f\"{work}/out\", feast_workdir=f\"{work}/feast\"\
-          )\n    for name, art in ((\"train\", train), (\"validation\", validation),\
-          \ (\"test\", test)):\n        shutil.copy(f\"{work}/out/{name}.parquet\"\
-          , art.path)\n        art.metadata.update(rep[\"splits\"][name])\n    with\
-          \ open(report.path, \"w\") as fh:\n        json.dump(rep, fh, indent=2)\n\
-          \    context = {**rep[\"provenance\"], \"kfp_run_id\": kfp_run_id,\n   \
-          \            \"extra_data\": \"simulated\" if extra_data_uri else \"none\"\
-          ,\n               \"run_name\": f\"kfp-{kfp_run_id[:8]}\"}\n    return json.dumps(context)\n\
-          \n"
-        image: churn-ml:6069b65193eb
+          \        os.environ[\"CHURN_EXTRA_DATA_URI\"] = extra_data_uri  # recorded\
+          \ with its md5 in provenance\n    rep = steps.prepare(raw, f\"{work}/out\"\
+          , feast_workdir=f\"{work}/feast\")\n    for name, art in ((\"train\", train),\
+          \ (\"validation\", validation), (\"test\", test)):\n        shutil.copy(f\"\
+          {work}/out/{name}.parquet\", art.path)\n        art.metadata.update(rep[\"\
+          splits\"][name])\n    with open(report.path, \"w\") as fh:\n        json.dump(rep,\
+          \ fh, indent=2)\n    context = {**rep[\"provenance\"], \"kfp_run_id\": kfp_run_id,\n\
+          \               \"extra_data\": \"simulated\" if extra_data_uri else \"\
+          none\",\n               \"run_name\": f\"kfp-{kfp_run_id[:8]}\"}\n    return\
+          \ json.dumps(context)\n\n"
+        image: churn-ml:278b12905323
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -325,7 +326,7 @@ deploymentSpec:
           registration requested for a model that did not pass\")\n    print(f\"registered\
           \ churn-classifier version {version} as candidate\")\n    return version\n\
           \n"
-        image: churn-ml:6069b65193eb
+        image: churn-ml:278b12905323
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -359,7 +360,7 @@ deploymentSpec:
           \"\"\n    from churn.cicd import request_image_build as dispatch\n\n   \
           \ result = dispatch(model_version)\n    print(result)\n    return result\n\
           \n"
-        image: churn-ml:6069b65193eb
+        image: churn-ml:278b12905323
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25
@@ -395,7 +396,7 @@ deploymentSpec:
           \ validation.path, model.path, json.loads(context))\n    model.metadata.update({\"\
           model_type\": result[\"model_type\"], **result[\"val_metrics\"]})\n    return\
           \ result[\"run_id\"]\n\n"
-        image: churn-ml:6069b65193eb
+        image: churn-ml:278b12905323
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.25

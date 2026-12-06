@@ -1,0 +1,21 @@
+# Kubernetes demo with approved registry model 2026-12-06T15:18:49Z
+image: ghcr.io/l248012/churn-api@sha256:437cd2e1c2d124a966ac384e1a5f69f4a297f7710ff7d3534f15783e390f0ba4
+## load balancing (20 in-cluster requests)
+{'?': 20} versions {'2'}
+{'churn-api-ddc6c8dd5-vlj9h': 12, 'churn-api-ddc6c8dd5-qtvq4': 8}
+## scale 2 -> 3
+deployment "churn-api" successfully rolled out
+churn-api-ddc6c8dd5-f6kcr 1/1 Running
+churn-api-ddc6c8dd5-qtvq4 1/1 Running
+churn-api-ddc6c8dd5-vlj9h 1/1 Running
+## delete a pod -> replaced
+pod "churn-api-ddc6c8dd5-f6kcr" deleted from churn-serving namespace
+churn-api-ddc6c8dd5-l9np7 1/1 Running
+churn-api-ddc6c8dd5-qtvq4 1/1 Running
+churn-api-ddc6c8dd5-vlj9h 1/1 Running
+## crash container (SIGQUIT to PID 1) -> restarted
+churn-api-ddc6c8dd5-vlj9h 1/1 Running 1
+## scale back to 2
+deployment "churn-api" successfully rolled out
+churn-api-ddc6c8dd5-l9np7 1/1 Running
+churn-api-ddc6c8dd5-qtvq4 1/1 Running

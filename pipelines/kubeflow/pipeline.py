@@ -44,6 +44,7 @@ def prepare_features(data_uri: str, data_md5: str, extra_data_uri: str, kfp_run_
         raise ValueError("fetched data differs from the version Airflow validated")
     if extra_data_uri:
         os.environ["CHURN_EXTRA_DATA"] = str(fetch(extra_data_uri, f"{work}/extra.csv"))
+        os.environ["CHURN_EXTRA_DATA_URI"] = extra_data_uri  # recorded with its md5 in provenance
     rep = steps.prepare(raw, f"{work}/out", feast_workdir=f"{work}/feast")
     for name, art in (("train", train), ("validation", validation), ("test", test)):
         shutil.copy(f"{work}/out/{name}.parquet", art.path)
