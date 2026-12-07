@@ -1,6 +1,6 @@
 # ClusterIP Service: kube-proxy spreads connections across all READY pods.
 # Access for demos: kubectl --context=churn -n churn-serving port-forward svc/churn-api 5002:80
-# (port-forward pins to one pod; load balancing is shown from inside the cluster, see docs/DEPLOYMENT.md).
+# (port-forward pins to one pod; load balancing is shown from inside the cluster, see README.md).
 apiVersion: v1
 kind: Service
 metadata:

@@ -17,13 +17,13 @@ if [ -n "$EXPECTED" ]; then
 fi
 DIR=$(cd "$(dirname "$0")/.." && pwd)
 code=$(curl -s -o /tmp/smoke_pred.json -w '%{http_code}' -X POST "$URL/predict" -H "X-API-Key: $KEY" \
-  -H 'Content-Type: application/json' -d @"$DIR/docs/examples/predict_request.json")
+  -H 'Content-Type: application/json' -d @"$DIR/examples/predict_request.json")
 [ "$code" = 200 ] || { echo "FAIL: valid predict returned $code"; exit 1; }
 head -c 300 /tmp/smoke_pred.json; echo
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$URL/predict" -H "X-API-Key: $KEY" \
   -H 'Content-Type: application/json' -d '{"records":[{"tenure":-1}]}')
 [ "$code" = 422 ] || { echo "FAIL: invalid predict returned $code (want 422)"; exit 1; }
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$URL/predict" -H 'Content-Type: application/json' \
-  -d @"$DIR/docs/examples/predict_request.json")
+  -d @"$DIR/examples/predict_request.json")
 [ "$code" = 401 ] || { echo "FAIL: missing API key returned $code (want 401)"; exit 1; }
 echo "SMOKE TEST PASSED for $IMAGE"

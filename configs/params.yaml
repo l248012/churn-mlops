@@ -39,7 +39,7 @@ training:
       min_samples_leaf: [1, 5]
 
 evaluation:
-  # Absolute quality gates, fixed BEFORE the first held-out test evaluation (see docs/IMPLEMENTATION_LOG.md).
+  # Absolute quality gates, fixed BEFORE the first held-out test evaluation (see README.md, Model and results).
   gates:
     roc_auc_min: 0.75
     f1_min: 0.50
