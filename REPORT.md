@@ -1,6 +1,10 @@
 # Customer Churn Prediction — MLOps project report
 
-Muhammad Talha (24L-8012) · individual (solo) submission · repository: https://github.com/l248012/churn-mlops
+Muhammad Talha (24L-8012) · individual (solo) submission
+
+- **Code repository (all source code, configuration and documentation):** https://github.com/l248012/churn-mlops
+- **DagsHub (DVC data versions, MLflow experiments and model registry):** https://dagshub.com/l248012/churn-mlops
+- **Submission index:** [SUBMISSION.md](SUBMISSION.md); **evidence per rubric item:** [docs/ACCEPTANCE_CHECKLIST.md](docs/ACCEPTANCE_CHECKLIST.md)
 
 This report summarises what was built, the results that were actually measured, and the limitations. Commands,
 run IDs and raw outputs are in [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md) and
