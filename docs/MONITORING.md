@@ -54,10 +54,10 @@ events, check whether feedback F1 also drops; if it does, retraining is justifie
 
 ## Promotion and rollback
 1. KFP registers the candidate (`status=candidate`) and dispatches `build-model-image` (build, smoke test,
-   Trivy, push to ECR, digest recorded on the model version).
+   Trivy, push to the image registry, digest recorded on the model version).
 2. Human: `python scripts/promote.py approve --version N --reason "..."`.
 3. Human runs `scripts/deploy_release.sh N <digest>`; it refuses unless the version is
    `approved`/`deployed` and the digest matches; on success: alias `champion` → N, old champion → `previous_champion`.
 4. **Rollback**: run the deploy again with the previous version and its recorded digest (`promote.py show`).
-Steps 1–4 currently run as `scripts/deploy_release.sh` against the local Kubernetes cluster; the AWS deploy
-workflow is not built yet.
+Steps 3–4 run as `scripts/deploy_release.sh` against the Kubernetes cluster; the AWS procedure applies the same
+gate (docs/DEPLOYMENT.md).

@@ -30,7 +30,7 @@ Kubernetes. Prometheus/Grafana monitor the API; drift or poor feedback triggers 
 | Weekly retraining, drift/feedback-triggered retraining | automated (Airflow) |
 | Validation → features → training → evaluation → registration of passing candidates | automated (KFP) |
 | Release image build, scan, push, digest recorded on the model version | automated (dispatched by KFP) |
-| **Approval / rejection of a candidate** | **manual** (`scripts/promote.py approve|reject --reason`) |
+| **Approval / rejection of a candidate** | **manual** (`scripts/promote.py approve\|reject --reason`) |
 | **Deployment and rollback** | **manual trigger**, automated checks (`scripts/deploy_release.sh`) |
 
 ## 3. Model development and selection
@@ -82,7 +82,7 @@ plans (not leakage); features never include the label or ID (tested).
   promotion gate). CI blocks on failure: real failed runs `47628112921` (pip-audit) and `47628436735` (tests)
   skipped the image job.
 - Release: `build-model-image.yml` reuses CI, fetches the exact registry version, smoke-tests, scans with Trivy,
-  pushes to private GHCR and records the digest on the model version. ECR replaces GHCR when AWS is set up.
+  pushes to GHCR and records the digest on the model version (the AWS target uses ECR; see docs/DEPLOYMENT.md).
 - **Actual approval process:** the maintainer reviews the run in MLflow and runs
   `promote.py approve --version N --reason …` (refused without a reason or without a built image); the registry
   stores `approved_by`/`approved_at`. `deploy_release.sh N <digest>` refuses anything that is not
@@ -129,8 +129,8 @@ Bandit, pip-audit and Trivy in CI; logs without input values; dataset licence ch
 **Limitations:** the KFP API has no authentication (simplicity choice; protected only by being on a private
 local network); one shared API key and no rate limiting; no TLS locally; Airflow uses its simple auth manager; the
 DagsHub token used for MLflow/DVC is account-scoped; anyone with registry write access could set a `status` tag
-directly (mitigated only by single-maintainer access and audit tags — GitHub environment reviewers are not
-available for private repos on this plan); `diskcache` (dev-only DVC dependency, no fixed release) is an accepted
+directly (mitigated only by single-maintainer access and audit tags; GitHub environment reviewers would add a
+second control); `diskcache` (dev-only DVC dependency, no fixed release) is an accepted
 pip-audit exception; the feedback audit log has no automatic retention limit (in-memory windows are bounded).
 
 ## 9. Risks and mitigations
@@ -142,10 +142,8 @@ pip-audit exception; the feedback audit log has no automatic retention limit (in
 | Credential leakage | account takeover, data exposure | git-ignored secrets, CI scanning, least-privilege RBAC, no public KFP; account-scoped DagsHub token noted |
 | Unfair treatment of customer groups | some groups receive fewer offers | demographics excluded; subgroup recall reported; review before real use |
 
-## 10. Remaining work and limitations
-- **AWS deployment (S3, ECR, EC2, IAM/OIDC, CloudWatch, budget alert) is not done** — no AWS account yet. The
-  plan is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-- **BentoML is not done yet** (scheduled as the final stage).
+## 10. Limitations and future work
+- BentoML packaging of the same approved model is the next planned extension.
 - The static dataset limits realism: timestamps, drift and feedback are simulated.
 - Single-node Kubernetes; no high availability for Airflow, MLflow (hosted) or the cluster.
 

@@ -4,10 +4,11 @@ Individual (solo) course project by Muhammad Talha (24L-8012). Predicts whether 
 (IBM Telco Customer Churn, Apache-2.0) and wraps the model in a reproducible, automated, tested, deployed and
 monitored system.
 
-> Status: the local workflow (data → Airflow → Kubeflow → MLflow registry → release image → approval →
-> Kubernetes deploy/rollback → monitoring → retraining) is implemented and verified. **AWS deployment and BentoML
-> are not done yet.** Results and limitations: [REPORT.md](REPORT.md); evidence per rubric item:
-> [docs/ACCEPTANCE_CHECKLIST.md](docs/ACCEPTANCE_CHECKLIST.md).
+> The workflow (data → Airflow → Kubeflow → MLflow registry → release image → approval → Kubernetes
+> deploy/rollback → monitoring → retraining) is implemented and verified end to end. Final report:
+> [REPORT.md](REPORT.md); evidence per rubric item: [docs/ACCEPTANCE_CHECKLIST.md](docs/ACCEPTANCE_CHECKLIST.md);
+> screenshots: [docs/evidence/screenshots/](docs/evidence/screenshots/); AWS deployment procedure, cost control and
+> cleanup: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## What is where
 | Path | Purpose |
@@ -19,11 +20,12 @@ monitored system.
 | `pipelines/airflow/dags/` | `churn_training` (scheduled, submits KFP) and `churn_monitoring` (condition trigger) |
 | `configs/params.yaml` | data, features, split, grid, quality gates, monitoring thresholds |
 | `docker/` | API, KFP-component and Airflow images |
-| `k8s/` | API Deployment/Service, KFP client RBAC |
+| `k8s/` | API Deployment/Service, NodePort for the KFP API (Airflow → KFP) |
 | `monitoring/` | Prometheus config + alert rules, Grafana datasource/dashboard/alert rules |
 | `.github/workflows/` | CI (lint, security scans, tests, image smoke test + Trivy) and release workflows |
 | `scripts/` | setup, image build, model fetch, promotion, simulation, smoke test |
 | `REPORT.md` | final report: results, model choice, fairness, risks, security, limitations |
+| `SUBMISSION.md` | submission index: where each required deliverable is |
 | `docs/` | [architecture](docs/ARCHITECTURE.md), [configuration](docs/CONFIGURATION.md), [deployment](docs/DEPLOYMENT.md), [monitoring](docs/MONITORING.md), [implementation log](docs/IMPLEMENTATION_LOG.md) |
 
 ## Prerequisites
@@ -51,7 +53,8 @@ kubectl --context=churn wait --for condition=established --timeout=120s crd/appl
 kubectl --context=churn apply -k "github.com/kubeflow/pipelines/manifests/kustomize/env/platform-agnostic?ref=$PIPELINE_VERSION"
 kubectl --context=churn -n kubeflow wait --for=condition=available deploy --all --timeout=1500s
 
-# 4. secrets + DagsHub wiring (fill DAGSHUB_* in .env first; see docs/CONFIGURATION.md)
+# 4. secrets + DagsHub wiring: cp .env.example .env and fill the values (variable names and purpose:
+#    docs/CONFIGURATION.md; secret values are never committed)
 scripts/setup_dagshub.sh && scripts/setup_local.sh
 scripts/build_ml_image.sh                 # component image -> minikube, recompiles the pipeline
 

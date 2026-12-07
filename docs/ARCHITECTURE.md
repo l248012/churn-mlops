@@ -5,6 +5,7 @@ CI and tests call into it, so there is exactly one implementation of validation,
 evaluation and prediction.
 
 ## System diagram
+PNG versions: [docs/diagrams/](diagrams/).
 
 ```mermaid
 flowchart LR
@@ -29,7 +30,7 @@ flowchart LR
       K8SAPI[churn-api Deployment<br/>2+ replicas + Service]
     end
   end
-  subgraph AWS
+  subgraph AWS["AWS (cloud target, docs/DEPLOYMENT.md)"]
     ECR[(ECR)]
     EC2[EC2 + Docker<br/>churn API]
     S3[(S3)]
@@ -40,11 +41,15 @@ flowchart LR
   AF -->|kfp.Client, no token| NP --> KFP --> PODS
   PODS -->|Feast offline/online| PODS
   PODS -->|params, metrics, plots,<br/>bundle, register candidate| MLF
-  PODS -->|workflow_dispatch| GHA[GitHub Actions]
-  GHA -->|build, scan, push digest| ECR
-  GHA -->|approved digest via SSM| EC2
-  ECR --> EC2
-  EC2 --> CW
+  PODS -->|workflow_dispatch| GHA[GitHub Actions<br/>build-model-image]
+  GHA -->|build, smoke test, Trivy,<br/>push, record digest| GHCR[(GHCR<br/>release images)]
+  HUM[Human reviewer<br/>promote.py approve] -->|status=approved| MLF
+  HUM -->|deploy_release.sh N digest<br/>gate: status + digest| K8SAPI
+  GHCR -->|pull by digest| K8SAPI
+  GHCR -->|pull by digest| API1
+  GHA -.->|same gated image| ECR
+  ECR -.-> EC2
+  EC2 -.-> CW
   API1 -->|/metrics| PROM
   PROM -->|drift / feedback F1| AF
 ```
@@ -60,7 +65,7 @@ sequenceDiagram
   participant M as MLflow registry
   participant G as GitHub Actions
   participant H as Human reviewer
-  participant E as EC2 (prod)
+  participant D as deploy_release.sh (Kubernetes)
   S->>A: weekly schedule, or drift / low feedback F1 (24 h cooldown)
   A->>A: ingest (pinned URL, sha256) → validate (schema, ranges, nulls, uniqueness)
   A->>K: submit run (data_uri, md5) via kfp.Client at http://<minikube-ip>:30888
@@ -73,12 +78,12 @@ sequenceDiagram
     G->>G: re-run CI gates, fetch bundle, build, smoke test, Trivy
     G->>M: record image digest on the version
     H->>M: promote.py approve (reason recorded)
-    H->>G: dispatch deploy(version, digest)
-    G->>M: verify status=approved and digest matches
-    G->>E: deploy digest via SSM; verify /health and prediction
-    G->>M: status=deployed, alias champion (old → previous_champion)
+    H->>D: deploy_release.sh version digest
+    D->>M: check status approved and digest matches (else refuse)
+    D->>D: pull image by digest, rolling update, verify /model-info
+    D->>M: status=deployed, alias champion (old → previous_champion)
   else fail
-    K->>M: run tagged rejected (reason); champion untouched
+    K->>M: run tagged rejected with reason, champion untouched
     K-->>A: pipeline FAILED or no registration
   end
   A->>A: wait for terminal state (fail DAG if KFP failed) → record outcome
@@ -94,7 +99,7 @@ sequenceDiagram
 | Data versions | DVC (DagsHub remote) | large files outside Git, recoverable by commit |
 | Serving | Flask + Gunicorn, model baked into image | immutable image per approved model; rollback = previous digest |
 | Orchestrated serving demo | minikube Deployment/Service | probes, replicas, self-healing, rolling updates |
-| Cloud serving (planned, not yet deployed) | EC2 + ECR + CloudWatch | smallest practical AWS footprint |
+| Cloud serving | EC2 + ECR + CloudWatch (procedure: docs/DEPLOYMENT.md) | smallest practical AWS footprint |
 
 ## Key design decisions
 - **Python 3.12 everywhere** (local, KFP pods, API, Airflow) so serialized models load identically.
@@ -106,8 +111,7 @@ sequenceDiagram
   LAN (or even from the WSL shell). Trade-off: any local container on that network could submit runs.
 - **Airflow task venv**: KFP SDK needs `kubernetes<31`, Airflow 3.4 pins 36; tasks use `@task.external_python`.
 - **Approval** is a registry status set by a human (`scripts/promote.py approve`), checked by the deploy workflow
-  together with the image digest recorded at build time (GitHub environment reviewers are not available on this
-  account's plan for private repositories).
+  together with the image digest recorded at build time.
 - **Training-serving consistency**: `churn.features.engineer()` populates Feast and runs in the API; learned
   transforms (scaling, one-hot) are inside the serialized sklearn Pipeline. Tests compare offline vs online values.
 

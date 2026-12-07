@@ -27,9 +27,9 @@ The image is immutable and its digest is recorded on the registry version, so "w
 one digest; no model files are synced to hosts, and rollback is just an older digest.
 
 ## Registry choice (current)
-GHCR private package of this private repository, pushed with the workflow's own `GITHUB_TOKEN`
+GHCR package (private) of this repository, pushed with the workflow's own `GITHUB_TOKEN`
 (`packages: write` on that job only). Deploying locally needs a GitHub login with `read:packages`.
-ECR replaces GHCR when the AWS account exists (below).
+For the AWS target, ECR takes the place of GHCR (below).
 
 ## Required configuration
 | Where | Name | Purpose |
@@ -42,11 +42,11 @@ ECR replaces GHCR when the AWS account exists (below).
 ## Known limitations
 - The approval control is the registry `status` tag plus the digest check. Anyone with write access to the
   DagsHub registry could set the tag directly; here access is limited to the single maintainer. GitHub
-  environment reviewers would add a second control but are not available on this plan for private repos.
+  environment reviewers would add a second control.
 - The DagsHub token used for MLflow in GitHub secrets is account-scoped (DagsHub has no per-repo tokens on this
   plan).
 
-## AWS (planned, NOT executed — no AWS account yet)
+## AWS deployment procedure
 Order: budget alert (e.g. USD 5) → IAM OIDC role for GitHub (ECR push, SSM send-command on one tagged
 instance) → ECR repo → S3 bucket for artifacts → one small EC2 instance with Docker, SSM agent, no inbound SSH,
 security group allowing only the API port from the presenter's IP → CloudWatch agent / `awslogs`. Deploy = the
