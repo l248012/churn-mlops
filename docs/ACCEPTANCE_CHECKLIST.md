@@ -47,7 +47,7 @@ Last updated: 2026-12-07 (submission).
 | 9 | Kubernetes (6) | Deployment/Service, probes, 2 replicas, load balancing, scale 2→3→2, pod deletion → replacement, crashed container → restart | verified (approved v2) | `docs/evidence/2026-12-06_k8s_demo_approved_v2.txt` (earlier dev-local run: `..._k8s_demo.txt`) |
 | 9 | | Zero-downtime rolling update and rollback | verified | 240/240 in-cluster requests OK in both directions after the preStop fix (steps 11–13 in the release evidence) |
 | 10 | Monitoring/retraining (6) | Prometheus metrics + Grafana dashboard/alert rules | verified | targets up; alerts below; screenshots `docs/evidence/screenshots/` |
-| 10 | | Fired alerts on approved model | verified | Prometheus `ChurnInputDrift` + `ChurnApiHighErrorRate` firing; Grafana both rules Alerting: `docs/evidence/2026-12-06_*_v2.json` |
+| 10 | | Fired alerts on approved model | verified | Prometheus `ChurnInputDrift` + `ChurnApiHighErrorRate` firing; Grafana both rules Alerting: `docs/evidence/2026-12-06_*_v2.json`; error-rate alert firing again on 2026-12-07: `docs/evidence/screenshots/2026-12-07_prometheus_alert_firing.png`, `..._grafana_alert_rules.png` |
 | 10 | | Condition-triggered retraining | verified | `churn_monitoring` run 15:22 (drift=1) → `churn_training` (reason=condition, DVC-tracked simulated batch) → KFP `97bfdb18…` → v3 (beat champion on the same test split: ROC-AUC 0.830 vs 0.812) |
 | 10 | | Loop protection | verified | monitoring run 15:37: drift still 1 → `trigger=False (cooldown active)` |
 | 10 | | Rejected candidate keeps champion | verified | automatic: corrupted-label batch → KFP `7b02569d…` rejected (ROC-AUC 0.748 < 0.75), not registered; human: v3, v4 rejected; champion v2 still serving |

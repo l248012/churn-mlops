@@ -30,7 +30,7 @@ Kubernetes. Prometheus/Grafana monitor the API; drift or poor feedback triggers 
 | Weekly retraining, drift/feedback-triggered retraining | automated (Airflow) |
 | Validation → features → training → evaluation → registration of passing candidates | automated (KFP) |
 | Release image build, scan, push, digest recorded on the model version | automated (dispatched by KFP) |
-| **Approval / rejection of a candidate** | **manual** (`scripts/promote.py approve|reject --reason`) |
+| **Approval / rejection of a candidate** | **manual** (`scripts/promote.py approve\|reject --reason`) |
 | **Deployment and rollback** | **manual trigger**, automated checks (`scripts/deploy_release.sh`) |
 
 ## 3. Model development and selection

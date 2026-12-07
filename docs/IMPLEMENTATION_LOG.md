@@ -262,5 +262,11 @@ unless explicitly labelled.
   DAG runs (training and monitoring), Kubeflow run list and run graph, Grafana dashboard and alert rules,
   Prometheus alert rules and targets. Dashboard data: 700 simulated baseline requests (no drift, so no retraining
   trigger) with simulated feedback.
+- **Controlled alert (screenshot evidence):** `scripts/simulate.py errors` in 6 waves of 20 malformed `/predict`
+  requests (422) → Prometheus `ChurnApiHighErrorRate` pending, then FIRING (active since 06:08:33Z, value 1);
+  Grafana showed 2 rules firing (Prometheus rule + Grafana-managed error-rate rule). The first single burst did not
+  fire: the 422 counter series was new, and `rate()` ignores a series' first sample. Error alerts do not trigger
+  retraining (the monitoring DAG reads drift and feedback F1 only).
+- REPORT.md table: escaped a `|` inside code that split a cell.
 - Docs worded for submission; `SUBMISSION.md` maps the requirements' submission notes to files.
 - Tests: 63 passed; flake8 clean.
