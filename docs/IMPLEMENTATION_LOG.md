@@ -243,3 +243,24 @@ unless explicitly labelled.
 - Verified: `tests/test_orchestration.py` 8 passed; DAG `simplified-kfp-access-1` → KFP
   `edf10f65-a75a-4b04-87f6-9f06b622b496` SUCCEEDED → MLflow `8cad7bc9…` → v6 candidate (rejected afterwards as a
   verification-only duplicate of v2).
+
+## 20. Submission preparation (2026-12-07)
+- PR #4 (simplified Airflow → KFP connection) merged after green CI (`c79f29a`).
+- **Bug found and fixed — `/feedback` returned 500 in Docker Compose.** While generating dashboard traffic, all
+  192 feedback calls returned 500: the named volume mounted at `/data/feedback` was created root-owned, and the API
+  runs as UID 10001, so appending to `feedback.jsonl` failed (the label was already counted in memory, which is why
+  the feedback F1 metric still moved). Kubernetes was not affected (no `FEEDBACK_DIR` there). Fix:
+  `docker/Dockerfile.api` creates `/data/feedback` owned by UID 10001, so a new volume inherits that owner
+  (verified with a fresh volume); the existing volume was fixed once with
+  `docker run --rm --user 0 --entrypoint chown -v churn-mlops_api-feedback:/d <api image> 10001:10001 /d`.
+  After the fix: 153/153 feedback calls returned 200 and 153 lines were written to `feedback.jsonl`.
+- **Diagram fix:** the workflow sequence diagram in `docs/ARCHITECTURE.md` did not parse (a `;` inside a message
+  ends a Mermaid statement) and showed a GitHub→EC2 deploy step instead of the deploy path that actually runs.
+  Corrected to `deploy_release.sh` → Kubernetes; the system diagram now shows GHCR and the human-gated deploy.
+  Both diagrams are rendered to PNG in `docs/diagrams/` (Mermaid 11.4.1 in headless Chromium).
+- **Screenshots** (`docs/evidence/screenshots/`, taken from the running stack with headless Chromium): Airflow
+  DAG runs (training and monitoring), Kubeflow run list and run graph, Grafana dashboard and alert rules,
+  Prometheus alert rules and targets. Dashboard data: 700 simulated baseline requests (no drift, so no retraining
+  trigger) with simulated feedback.
+- Docs worded for submission; `SUBMISSION.md` maps the requirements' submission notes to files.
+- Tests: 63 passed; flake8 clean.

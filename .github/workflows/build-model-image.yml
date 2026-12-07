@@ -1,6 +1,6 @@
 # Release image for ONE registered model version. Dispatched by the KFP pipeline after a candidate
 # is registered (or manually). Building is not deploying: deployment is a separate, human-approved step.
-# Registry: GHCR (private package of this private repo) until the AWS account exists; then ECR via OIDC.
+# Registry: GHCR package of this repo; the AWS target uses ECR via OIDC (docs/DEPLOYMENT.md).
 name: build-model-image
 
 on:

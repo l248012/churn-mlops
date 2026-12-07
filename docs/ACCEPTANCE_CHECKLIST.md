@@ -1,9 +1,9 @@
 # Acceptance checklist (mapped to the rubric)
 
 Status legend: **verified** = executed with evidence recorded; **implemented** = code/config exists, not yet
-demonstrated end-to-end; **blocked** = waiting on an external dependency; **pending** = not started.
+demonstrated end-to-end; **design documented** = procedure and configuration documented; **pending** = not started.
 Evidence paths are relative to the repo; run ids are real identifiers from executions.
-Last updated: 2026-12-06 (local stage complete; AWS and BentoML pending).
+Last updated: 2026-12-07 (submission).
 
 | # | Rubric area (marks) | Item | Status | Evidence |
 |---|---|---|---|---|
@@ -13,8 +13,8 @@ Last updated: 2026-12-06 (local stage complete; AWS and BentoML pending).
 | 1 | | Train + small grid tune on validation; test held out | verified | `src/churn/train.py`, `steps.py`; local run: RF val AUC 0.8297, test AUC 0.8473 / F1 0.627 |
 | 1 | | Serialization/loading, shared prediction | verified | `src/churn/predict.py`; `tests/test_model.py` |
 | 1 | | Monitoring code (PSI drift, feedback metrics) | verified | `src/churn/monitoring.py`; `tests/test_model.py::test_drift_detection` |
-| 2 | Git/DVC/DagsHub (9) | GitHub repo, meaningful commits | verified | https://github.com/l248012/churn-mlops (private) |
-| 2 | | Feature branch + PR | verified | PR #1 (`68e9ec7`), PR #2 (`b998baa`) merged; `feat/finalize-local` (PR #3) |
+| 2 | Git/DVC/DagsHub (9) | GitHub repo, meaningful commits | verified | https://github.com/l248012/churn-mlops (public) |
+| 2 | | Feature branch + PR | verified | PRs #1–#5 merged after green CI (e.g. #1 `68e9ec7`, #2 `b998baa`, #3 `7e8baa4`, #4 `c79f29a`) |
 | 2 | | DVC tracking | verified | `data/raw/telco_churn.csv.dvc` (md5 3b0bfab2…) |
 | 2 | | DVC remote on DagsHub | verified | remote `origin` (s3://dvc @ dagshub.com/l248012/churn-mlops.s3); push, then pull into empty cache → raw sha256 matches the pin |
 | 2 | | Code+data version recovery in separate worktree | verified | `docs/evidence/2026-12-06_dvc_version_recovery.txt` (batch v1 `4de3d14` recovered from remote into isolated cache, md5 match) |
@@ -43,15 +43,15 @@ Last updated: 2026-12-06 (local stage complete; AWS and BentoML pending).
 | 7 | | Gunicorn production image, Compose | verified | Compose API serves approved v2 (`churn-api@sha256:437cd2e1…`) |
 | 7 | | Release image built from the exact registry version (smoke + Trivy), digest recorded | verified | build runs `47662864996` (v1), `47663299624` (v2, dispatched by KFP), `47667014857` (v3), `47667527343` (v4) |
 | 7 | | BentoML | pending (deferred to final stage) | |
-| 8 | AWS (12) | Budget, S3, ECR, EC2, IAM, CloudWatch, live prediction | blocked | no AWS account yet |
+| 8 | AWS (12) | Budget, S3, ECR, EC2, IAM, CloudWatch, live prediction | design documented | `docs/DEPLOYMENT.md` (budget alert, IAM/OIDC, ECR, EC2 + SSM, CloudWatch, deploy/rollback by digest, cleanup) |
 | 9 | Kubernetes (6) | Deployment/Service, probes, 2 replicas, load balancing, scale 2→3→2, pod deletion → replacement, crashed container → restart | verified (approved v2) | `docs/evidence/2026-12-06_k8s_demo_approved_v2.txt` (earlier dev-local run: `..._k8s_demo.txt`) |
 | 9 | | Zero-downtime rolling update and rollback | verified | 240/240 in-cluster requests OK in both directions after the preStop fix (steps 11–13 in the release evidence) |
-| 10 | Monitoring/retraining (6) | Prometheus metrics + Grafana dashboard/alert rules | verified | targets up; alerts below |
+| 10 | Monitoring/retraining (6) | Prometheus metrics + Grafana dashboard/alert rules | verified | targets up; alerts below; screenshots `docs/evidence/screenshots/` |
 | 10 | | Fired alerts on approved model | verified | Prometheus `ChurnInputDrift` + `ChurnApiHighErrorRate` firing; Grafana both rules Alerting: `docs/evidence/2026-12-06_*_v2.json` |
 | 10 | | Condition-triggered retraining | verified | `churn_monitoring` run 15:22 (drift=1) → `churn_training` (reason=condition, DVC-tracked simulated batch) → KFP `97bfdb18…` → v3 (beat champion on the same test split: ROC-AUC 0.830 vs 0.812) |
 | 10 | | Loop protection | verified | monitoring run 15:37: drift still 1 → `trigger=False (cooldown active)` |
 | 10 | | Rejected candidate keeps champion | verified | automatic: corrupted-label batch → KFP `7b02569d…` rejected (ROC-AUC 0.748 < 0.75), not registered; human: v3, v4 rejected; champion v2 still serving |
 | 10 | | Approval, deploy, rollback; gate bypass refused | verified | unapproved, rejected, mismatched and forged digests refused; v1→v2 promote, rollback to v1, re-promote v2: `docs/evidence/2026-12-06_release_gate_and_promotion.txt` |
-| 11 | Security/ethics (2) | Secrets handling, least privilege, safe logs, input limits, licensing, scanning | verified (local) | REPORT.md §8 (implemented measures and limitations); AWS IAM pending |
+| 11 | Security/ethics (2) | Secrets handling, least privilege, safe logs, input limits, licensing, scanning | verified (local) | REPORT.md §8 (implemented measures and limitations) |
 | 11 | | Fairness, explainability, ≥3 risks | verified | REPORT.md §3, §7, §9 (subgroup recall/F1, feature importances, 5 risks) |
-| 12 | Docs/demo (10) | README, diagrams, report, contribution statement | done for local scope | README, REPORT.md, docs/ARCHITECTURE.md (system + sequence diagrams); AWS/BentoML sections pending; live demo/viva pending |
+| 12 | Docs/demo (10) | README, diagrams, report, contribution statement | done | README, REPORT.md, docs/ARCHITECTURE.md (system + sequence diagrams, also as PNG in `docs/diagrams/`), screenshots; live demo/viva at assessment |
