@@ -27,7 +27,7 @@ CI values in GitHub repository secrets/variables, cluster values in the `kubeflo
 | `MODEL_DIR`, `IMAGE_REF` | API | bundle location (baked in image), image reference shown by `/model-info` |
 | `FEEDBACK_DIR` | API | optional append-only feedback audit log |
 | `DRIFT_PSI_THRESHOLD`, `DRIFT_MIN_SAMPLES`, `FEEDBACK_MIN_LABELS` | API | monitoring thresholds (defaults match params.yaml) |
-| `KFP_K8S_API`, `KFP_TOKEN_FILE`, `KFP_CA_FILE` | Airflow tasks | k8s API URL, ServiceAccount token and CA for the KFP proxy |
+| `KFP_HOST` | Airflow tasks | KFP API address, `http://<minikube-ip>:30888` (written by `scripts/setup_local.sh`) |
 | `PROMETHEUS_URL` | churn_monitoring DAG | metrics source for retraining conditions |
 | `DAGSHUB_USER`, `DAGSHUB_REPO`, `DAGSHUB_TOKEN` | `scripts/setup_dagshub.sh` | derive the values below |
 | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD` | KFP pods, Airflow, CI | MLflow tracking + registry |
@@ -50,7 +50,6 @@ workflow's own `GITHUB_TOKEN` (`packages: write` on that job only).
 |---|---|
 | `.env` | values for the table above (from `.env.example`) |
 | `secrets/airflow_passwords.json` | Airflow UI password for user `admin` |
-| `secrets/kfp-token`, `secrets/kfp-ca.crt` | 30-day ServiceAccount token and cluster CA |
 | `secrets/pipeline.env` | non-empty keys copied into the `churn-pipeline-env` Secret |
 | `.dvc/config.local` | DVC remote credentials |
 

@@ -1,9 +1,10 @@
 """Functions used by the Airflow DAGs (run inside the isolated task venv).
 
-KFP access: the KFP API is reached through the Kubernetes API server's service
-proxy with a ServiceAccount token whose RBAC only allows get/create on the
-ml-pipeline service proxy (k8s/kfp-client-rbac.yaml). Nothing about KFP is
-published on a host port.
+How Airflow talks to Kubeflow (three calls):
+  1. kfp_client()  -> connect to the KFP API at KFP_HOST (http://<minikube-ip>:30888, k8s/kfp-api-nodeport.yaml)
+  2. submit_run()  -> send the compiled pipeline YAML + inputs; KFP returns a run id
+  3. wait_run()    -> ask for the run's state every 20 s until it finishes; fail if it did not succeed
+The results (metrics, model version) are read from MLflow afterwards (mlflow_outcome).
 """
 import json
 import os
@@ -16,11 +17,7 @@ TERMINAL = {"SUCCEEDED", "FAILED", "SKIPPED", "CANCELED", "CANCELLED"}
 
 def kfp_client():
     import kfp
-    server = os.environ["KFP_K8S_API"]  # e.g. https://<minikube-node-ip>:8443
-    host = f"{server}/api/v1/namespaces/kubeflow/services/ml-pipeline:http/proxy"
-    with open(os.environ["KFP_TOKEN_FILE"], encoding="utf-8") as fh:
-        token = fh.read().strip()
-    return kfp.Client(host=host, existing_token=token, ssl_ca_cert=os.environ["KFP_CA_FILE"])
+    return kfp.Client(host=os.environ["KFP_HOST"])  # e.g. http://192.168.58.2:30888
 
 
 def submit_run(package: str, arguments: dict, run_name: str, experiment: str = "churn-airflow") -> str:

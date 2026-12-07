@@ -122,11 +122,12 @@ real use. Small groups (176 seniors) make these estimates uncertain.
 **Implemented:** secrets only in git-ignored `.env`, `.dvc/config.local`, `secrets/`, GitHub secrets and k8s
 Secrets (names-only `.env.example`; repository scanned for secret patterns); API key compared in constant time;
 request size and record limits; non-root, read-only containers with dropped capabilities; services bound to
-127.0.0.1; KFP not exposed — Airflow reaches it through the Kubernetes API with a ServiceAccount allowed only
-`get/create` on the `ml-pipeline` service proxy; GitHub Actions pinned to commit SHAs with minimal permissions;
+127.0.0.1; the KFP API is reachable only from minikube's private Docker network (NodePort 30888, used by
+Airflow), not from the LAN; GitHub Actions pinned to commit SHAs with minimal permissions;
 Bandit, pip-audit and Trivy in CI; logs without input values; dataset licence checked.
 
-**Limitations:** one shared API key and no rate limiting; no TLS locally; Airflow uses its simple auth manager; the
+**Limitations:** the KFP API has no authentication (simplicity choice; protected only by being on a private
+local network); one shared API key and no rate limiting; no TLS locally; Airflow uses its simple auth manager; the
 DagsHub token used for MLflow/DVC is account-scoped; anyone with registry write access could set a `status` tag
 directly (mitigated only by single-maintainer access and audit tags — GitHub environment reviewers are not
 available for private repos on this plan); `diskcache` (dev-only DVC dependency, no fixed release) is an accepted
