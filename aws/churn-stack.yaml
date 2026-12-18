@@ -8,9 +8,12 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: churn-mlops minimal serving target (ECR, S3, EC2 + SSM, CloudWatch, least-privilege IAM)
 
 Parameters:
-  GitHubRepo:
+  GitHubSubjectPrefix:
     Type: String
-    Default: l248012/churn-mlops
+    # OIDC "sub" prefix GitHub sends for this repo. New repos use immutable IDs (owner@id/repo@id), so a
+    # renamed or re-created repo with the same name cannot assume the role. aws/setup.sh reads it from
+    # GET /repos/{owner}/{repo}/actions/oidc/customization/sub (sub_claim_prefix).
+    Default: repo:l248012@328632292/churn-mlops@1485513446
   GitHubEnvironment:
     Type: String
     Default: aws-production       # only workflow jobs running in this GitHub environment can assume the role
@@ -163,7 +166,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:environment:${GitHubEnvironment}
+                token.actions.githubusercontent.com:sub: !Sub ${GitHubSubjectPrefix}:environment:${GitHubEnvironment}
       Policies:
         - PolicyName: churn-deploy
           PolicyDocument:
