@@ -1,0 +1,110 @@
+# Controlled AWS deployment of ONE approved model version (also the rollback path: run it with an older
+# approved version and its digest). Manual trigger only, inside the `aws-production` GitHub environment;
+# AWS access is a short-lived OIDC role that only that environment can assume (no stored AWS keys).
+#   gate (registry status approved/deployed + exact recorded digest)
+#   -> pull that GHCR digest -> publish to ECR (immutable tag) -> SSM: run it on the EC2 instance
+#   -> verify version locally on the instance -> record "deployed" in the registry + a release record in S3
+name: deploy-aws
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_version:
+        description: Approved churn-classifier version
+        required: true
+      digest:
+        description: Image digest recorded for that version (sha256:...)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: aws-production
+    permissions:
+      contents: read
+      packages: read      # pull the release image from this repo's GHCR package
+      id-token: write     # OIDC token for the AWS role
+    env:
+      MODEL_VERSION: ${{ inputs.model_version }}
+      DIGEST: ${{ inputs.digest }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      INSTANCE_ID: ${{ vars.AWS_INSTANCE_ID }}
+      BUCKET: ${{ vars.AWS_BUCKET }}
+      MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+      MLFLOW_TRACKING_USERNAME: ${{ secrets.MLFLOW_TRACKING_USERNAME }}
+      MLFLOW_TRACKING_PASSWORD: ${{ secrets.MLFLOW_TRACKING_PASSWORD }}
+    steps:
+      - name: Validate inputs
+        run: |
+          [[ "$MODEL_VERSION" =~ ^[0-9]+$ ]] || { echo "model_version must be a number"; exit 1; }
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest must be sha256:<64 hex>"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12.16"
+          cache: pip
+          cache-dependency-path: requirements/dev.txt
+      - run: pip install --no-deps -r requirements/dev.txt
+      - name: Deployment gate (approved status + exact recorded digest)
+        run: |
+          REPO=$(python scripts/promote.py check --version "$MODEL_VERSION" --digest "$DIGEST")
+          echo "GHCR_REF=$REPO@$DIGEST" >> "$GITHUB_ENV"
+      - name: Pull the approved image by digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull -q "$GHCR_REF"
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Publish to ECR (immutable tag per version + digest)
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          TAG="v$MODEL_VERSION-${DIGEST:7:12}"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+          # a rollback re-deploys an image already in ECR; immutable tags cannot be pushed twice
+          if ! aws ecr describe-images --repository-name churn-api --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+            docker tag "$GHCR_REF" "$REGISTRY/churn-api:$TAG"
+            docker push -q "$REGISTRY/churn-api:$TAG"
+          fi
+          ECR_DIGEST=$(aws ecr describe-images --repository-name churn-api --image-ids imageTag="$TAG" \
+            --query 'imageDetails[0].imageDigest' --output text)
+          echo "ECR_REF=$REGISTRY/churn-api@$ECR_DIGEST" >> "$GITHUB_ENV"
+      - name: Deploy on EC2 through SSM and verify the served version
+        run: |
+          SCRIPT=$(base64 -w0 aws/remote_deploy.sh)
+          PARAMS=$(jq -cn --arg c "echo $SCRIPT | base64 -d | bash -s -- $AWS_REGION $ECR_REF $MODEL_VERSION" \
+            '{commands: [$c]}')
+          CMD=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
+            --comment "churn-api v$MODEL_VERSION" --parameters "$PARAMS" --query Command.CommandId --output text)
+          STATUS=Pending
+          for _ in $(seq 1 60); do   # up to 10 minutes (first pull of the image is the slow part)
+            sleep 10
+            STATUS=$(aws ssm get-command-invocation --command-id "$CMD" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$STATUS" in Pending|InProgress|Delayed) ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$CMD" --instance-id "$INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text
+          [ "$STATUS" = Success ] || { echo "deployment failed on the instance ($STATUS)"; exit 1; }
+      - name: Record the deployment (registry + S3 release record)
+        run: |
+          python scripts/promote.py deployed --version "$MODEL_VERSION" --digest "$DIGEST"
+          jq -n --arg v "$MODEL_VERSION" --arg g "$GHCR_REF" --arg e "$ECR_REF" --arg s "$GITHUB_SHA" \
+            --arg r "$GITHUB_RUN_ID" --arg t "$(date -u +%FT%TZ)" \
+            '{model_version: $v, ghcr_image: $g, ecr_image: $e, workflow_git_sha: $s, run_id: $r, deployed_at: $t}' \
+            > release.json
+          aws s3 cp release.json "s3://$BUCKET/releases/v$MODEL_VERSION-$(date -u +%Y%m%dT%H%M%SZ).json"
+          echo "### deployed churn-classifier v$MODEL_VERSION to EC2" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`$ECR_REF\` (from \`$GHCR_REF\`)" >> "$GITHUB_STEP_SUMMARY"

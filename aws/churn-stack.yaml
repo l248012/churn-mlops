@@ -1,0 +1,196 @@
+# Minimal AWS target for the churn API: one CloudFormation stack, so creation and cleanup are one command each.
+#   ECR repo (approved images only) · S3 bucket (data snapshot + release records) · CloudWatch log group + alarm
+#   one small EC2 instance running Docker, managed through SSM (no SSH, no key pair)
+#   IAM: an instance role (pull from ECR, write logs, read the API key) and a GitHub OIDC role for the
+#   deploy workflow (push to this ECR repo, run commands on this one instance, write release records).
+# The AWS Budgets alert is created separately, BEFORE this stack (aws/budget.sh).
+AWSTemplateFormatVersion: "2010-09-09"
+Description: churn-mlops minimal serving target (ECR, S3, EC2 + SSM, CloudWatch, least-privilege IAM)
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Default: l248012/churn-mlops
+  GitHubEnvironment:
+    Type: String
+    Default: aws-production       # only workflow jobs running in this GitHub environment can assume the role
+  AllowedCidr:
+    Type: String
+    Description: The only network allowed to reach the API port (presenter's public IP as x.x.x.x/32)
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/32$'
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.micro, t3.small]
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]   # "false" if the account already has the GitHub OIDC provider
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64   # SSM agent + AWS CLI included
+
+Conditions:
+  MakeOidc: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeOidc
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  EcrRepo:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: churn-api
+      ImageTagMutability: IMMUTABLE        # a tag can never be pointed at a different image
+      ImageScanningConfiguration: {ScanOnPush: true}
+      EmptyOnDelete: true                  # stack deletion also removes the images
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"keep last 10","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}'
+
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}}]
+      VersioningConfiguration: {Status: Enabled}
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /churn-mlops/api
+      RetentionInDays: 7
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]   # SSM Run Command, no SSH
+      Policies:
+        - PolicyName: churn-instance
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"                # this action has no resource-level scoping
+              - Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:BatchCheckLayerAvailability]
+                Resource: !GetAtt EcrRepo.Arn
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents, logs:DescribeLogStreams]
+                Resource: !Sub "${ApiLogGroup.Arn}"
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/churn-mlops/api-key
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {Roles: [!Ref InstanceRole]}
+
+  ApiSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: churn API port from the presenter IP only; no SSH
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 8000, ToPort: 8000, CidrIp: !Ref AllowedCidr}
+
+  ApiInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [!GetAtt ApiSecurityGroup.GroupId]
+      MetadataOptions: {HttpTokens: required}     # IMDSv2 only
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: {VolumeSize: 16, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          dnf install -y docker
+          systemctl enable --now docker
+      Tags:
+        - {Key: Name, Value: churn-api}
+        - {Key: Project, Value: churn-mlops}
+
+  CpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: churn-api-cpu-high
+      AlarmDescription: EC2 CPU above 80% for 10 minutes
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions: [{Name: InstanceId, Value: !Ref ApiInstance}]
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  # API errors counted from the container logs. Gunicorn access lines look like
+  #   10.0.0.1 "POST /predict HTTP/1.1" 500 0.012s   -> fields: ip, "request", status, latency
+  ServerErrorFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ApiLogGroup
+      FilterPattern: '[ip, request, status=5*, latency]'
+      MetricTransformations:
+        - {MetricNamespace: churn-mlops, MetricName: ApiServerErrors, MetricValue: "1", DefaultValue: 0}
+
+  GitHubDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:environment:${GitHubEnvironment}
+      Policies:
+        - PolicyName: churn-deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action: [ecr:BatchCheckLayerAvailability, ecr:InitiateLayerUpload, ecr:UploadLayerPart,
+                         ecr:CompleteLayerUpload, ecr:PutImage, ecr:BatchGetImage, ecr:DescribeImages]
+                Resource: !GetAtt EcrRepo.Arn
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ApiInstance}
+                  - !Sub arn:aws:ssm:${AWS::Region}::document/AWS-RunShellScript
+              - Effect: Allow
+                Action: [ssm:GetCommandInvocation, ssm:ListCommandInvocations]
+                Resource: "*"                # read-only status calls without resource-level scoping
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${ArtifactBucket.Arn}/releases/*"
+
+Outputs:
+  DeployRoleArn: {Value: !GetAtt GitHubDeployRole.Arn}
+  InstanceId: {Value: !Ref ApiInstance}
+  PublicIp: {Value: !GetAtt ApiInstance.PublicIp}
+  EcrUri: {Value: !GetAtt EcrRepo.RepositoryUri}
+  Bucket: {Value: !Ref ArtifactBucket}

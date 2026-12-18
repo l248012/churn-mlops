@@ -35,11 +35,11 @@ flowchart LR
       K8SAPI[churn-api Deployment<br/>2+ replicas + Service]
     end
   end
-  subgraph AWS["AWS (cloud target)"]
-    ECR[(ECR)]
-    EC2[EC2 + Docker<br/>churn API]
-    S3[(S3)]
-    CW[CloudWatch logs/metrics]
+  subgraph AWS["AWS ap-south-1 (stack aws/churn-stack.yaml)"]
+    ECR[(ECR<br/>approved images)]
+    EC2[EC2 t3.small + Docker<br/>churn API, SSM, no SSH]
+    S3[(S3<br/>data + release records)]
+    CW[CloudWatch logs, CPU alarm,<br/>5xx metric]
   end
   GH -->|ingest + checksum| AF
   AF -->|validated snapshot / md5| PODS
@@ -52,9 +52,13 @@ flowchart LR
   HUM -->|deploy_release.sh N digest<br/>gate: status + digest| K8SAPI
   GHCR -->|pull by digest| K8SAPI
   GHCR -->|pull by digest| API1
-  GHA -.->|same gated image| ECR
-  ECR -.-> EC2
-  EC2 -.-> CW
+  HUM -->|deploy-aws workflow N digest<br/>same gate, OIDC role| DEP[GitHub Actions<br/>deploy-aws]
+  GHCR -->|pull by digest| DEP
+  DEP -->|push| ECR
+  DEP -->|SSM run command| EC2
+  ECR -->|pull by digest| EC2
+  DEP -->|release record| S3
+  EC2 -->|awslogs| CW
   API1 -->|/metrics| PROM
   PROM -->|drift / feedback F1| AF
 ```
@@ -100,7 +104,7 @@ sequenceDiagram
 | Validation → features → training → evaluation → registration of passing candidates | automated (Kubeflow) |
 | Release image build, scan, push, digest recorded on the model version | automated (started by Kubeflow) |
 | Approval or rejection of a candidate | **manual** (`scripts/promote.py approve` / `reject`, reason required) |
-| Deployment and rollback | **manual trigger**, automated checks (`scripts/deploy_release.sh`) |
+| Deployment and rollback | **manual trigger**, automated checks (`scripts/deploy_release.sh` for Kubernetes, `deploy-aws` workflow for AWS) |
 
 ## Repository layout
 | Path | Purpose |
@@ -114,7 +118,8 @@ sequenceDiagram
 | `docker/`, `docker-compose.yml` | API, Kubeflow-component and Airflow images; local stack |
 | `k8s/` | API Deployment and Service; NodePort for the Kubeflow API (used by Airflow) |
 | `monitoring/` | Prometheus config and alert rules; Grafana datasource, dashboard and alert rules |
-| `.github/workflows/` | `ci.yml` (quality gates) and `build-model-image.yml` (release image for one model version) |
+| `.github/workflows/` | `ci.yml` (quality gates), `build-model-image.yml` (release image for one model version), `deploy-aws.yml` (gated AWS deploy/rollback) |
+| `aws/` | CloudFormation stack (ECR, S3, EC2, IAM, CloudWatch), budget, setup, on-instance deploy and cleanup scripts |
 | `scripts/` | setup, image build, model fetch, promotion/deploy, simulation, smoke test |
 | `tests/` | 63 pytest tests: unit, data, features, feature store, model + regression, API, integration, promotion gate |
 | `examples/predict_request.json` | example API request |
@@ -222,6 +227,27 @@ scripts/deploy_release.sh M sha256:<digest-of-M>                 # rollback = de
 `deploy_release.sh` refuses any version that is not approved/deployed or whose digest differs from the recorded
 one. Kubernetes runs 2 replicas with readiness/liveness probes and a zero-downtime rolling update.
 
+## AWS deployment
+One CloudFormation stack (`aws/churn-stack.yaml`) in `ap-south-1`: ECR repository (immutable tags, scan on push),
+S3 bucket (data snapshot and a release record per deploy), one `t3.small` EC2 instance running Docker (Amazon
+Linux 2023, IMDSv2, encrypted disk, no SSH or key pair: managed through SSM), a security group that opens only
+the API port to one IP, a CloudWatch log group (container logs), a CPU alarm and a 5xx metric from the logs.
+IAM is least-privilege: the instance role can only pull from this ECR repo, write to this log group and read
+the API key; the GitHub role (OIDC, no stored AWS keys) can only be assumed by jobs in the `aws-production`
+environment and can only push to this repo, run commands on this instance and write release records.
+```bash
+aws/budget.sh <alert-email> 5        # 1. budget alert first (free)
+aws/setup.sh ap-south-1 t3.small     # 2. stack + API key in SSM Parameter Store + data to S3 + GitHub variables
+gh workflow run deploy-aws.yml -f model_version=N -f digest=sha256:<digest-recorded-for-N>   # 3. deploy
+gh workflow run deploy-aws.yml -f model_version=M -f digest=sha256:<digest-of-M>             #    rollback
+curl -H "X-API-Key: $API_KEY" -H 'Content-Type: application/json' \
+  -d @examples/predict_request.json http://<public-ip>:8000/predict
+aws/cleanup.sh ap-south-1            # 4. delete everything after the demo
+```
+`deploy-aws.yml` applies the same gate as Kubernetes (status approved/deployed and the exact recorded digest),
+copies that GHCR image to ECR, runs `aws/remote_deploy.sh` on the instance through SSM (pull by digest, replace
+the container, verify the served model version), then marks the version deployed and writes the release record.
+
 ## Monitoring and retraining
 - The API exposes request count, errors, latency, model version, data-quality failures, per-feature PSI drift,
   feedback F1/ROC-AUC and CPU/memory at `/metrics`; Prometheus scrapes it and Grafana shows the dashboard.
@@ -243,4 +269,5 @@ to commit SHAs with minimal permissions; Bandit, pip-audit and Trivy in CI; logs
 ```bash
 docker compose down            # add -v to also delete local volumes (Airflow DB, Grafana, Prometheus data)
 minikube stop -p churn         # or: minikube delete -p churn
+aws/cleanup.sh ap-south-1      # AWS: empties the bucket, deletes the API key parameter and the whole stack
 ```
